@@ -276,14 +276,16 @@ exports.createLeaveRequest = async (req, res) => {
     };
 
     if (req.file) {
-      const uploaded = await uploadToCloudinary(
-        req.file.buffer,
-        {
-          folder: "skillselephant/leaves",
-          resource_type: "auto",
-          public_id: `leave-${student._id}-${Date.now()}`,
-        }
-      );
+     const isImage = req.file.mimetype.startsWith("image/");
+
+const uploaded = await uploadToCloudinary(
+  req.file.buffer,
+  {
+    folder: "skillselephant/leaves",
+    resource_type: isImage ? "image" : "raw",
+    public_id: `leave-${student._id}-${Date.now()}`,
+  }
+);
 
       attachment = {
         url: uploaded.secure_url || uploaded.url || "",
