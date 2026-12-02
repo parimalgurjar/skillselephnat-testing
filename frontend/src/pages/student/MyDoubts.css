@@ -1051,3 +1051,224 @@
     transition: none;
   }
 }
+
+/* =========================================
+   STUDENT MY DOUBTS - UI FIX
+========================================= */
+
+.my-doubts-page {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* Header actions */
+
+.my-doubts-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.my-doubts-header-actions button {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* Refresh button */
+
+.my-doubts-header-actions .doubts-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 11px 17px;
+  border: 1px solid #dce3ef;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #011451;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* Ask Doubt button */
+
+.my-doubts-header-actions .ask-doubt-button,
+.ask-first-doubt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 11px 19px;
+  border: 1px solid #011451;
+  border-radius: 10px;
+  background: #011451;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.my-doubts-header-actions .ask-doubt-button:hover,
+.ask-first-doubt-button:hover {
+  background: #f6af1d;
+  border-color: #f6af1d;
+  color: #011451;
+}
+
+/* Empty state container */
+
+.my-doubts-empty {
+  width: 100%;
+  min-height: 320px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 45px 20px;
+  border: 1px solid #e5eaf2;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #64748b;
+  text-align: center;
+}
+
+/* Empty state icon */
+
+.my-doubts-empty .no-doubts-icon {
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 17px;
+  border-radius: 22px;
+  background: #eef2ff;
+  color: #011451;
+}
+
+.my-doubts-empty .no-doubts-icon svg {
+  margin: 0;
+  color: #011451;
+}
+
+/* Heading */
+
+.my-doubts-empty h3 {
+  margin: 0 0 9px;
+  color: #011451;
+  font-size: 21px;
+  font-weight: 750;
+}
+
+/* Description */
+
+.my-doubts-empty p {
+  max-width: 430px;
+  margin: 0 0 22px;
+  color: #7b8494;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* First doubt button */
+
+.ask-first-doubt-button {
+  min-width: 190px;
+  box-shadow: 0 5px 14px rgba(1, 20, 81, 0.14);
+}
+
+/* Mobile responsive */
+
+@media (max-width: 700px) {
+  .my-doubts-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .my-doubts-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .my-doubts-header-actions button {
+    width: 100%;
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+
+  .my-doubts-empty {
+    min-height: 270px;
+    padding: 30px 16px;
+  }
+
+  .my-doubts-empty h3 {
+    font-size: 18px;
+  }
+
+  .my-doubts-empty p {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .my-doubts-header-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ask-first-doubt-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 200px;
+  min-height: 48px;
+  padding: 12px 20px;
+  background: #011451 !important;
+  color: #ffffff !important;
+  font-family: inherit;
+  font-size: 14px !important;
+  font-weight: 650 !important;
+  line-height: 1.4;
+  white-space: nowrap;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.ask-first-doubt-button span {
+  display: inline-block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  color: #ffffff !important;
+  font-size: 14px !important;
+}
+
+.ask-first-doubt-button svg {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: 18px;
+  height: 18px;
+  color: #ffffff !important;
+  flex-shrink: 0;
+}
+
+.ask-first-doubt-button:hover {
+  background: #f6af1d !important;
+}
+
+.ask-first-doubt-button:hover span,
+.ask-first-doubt-button:hover svg {
+  color: #011451 !important;
+}

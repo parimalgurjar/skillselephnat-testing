@@ -142,10 +142,11 @@
    MAIN CONTENT CARD & CONTROLS
 ========================================== */
 .admin-tasks-card {
+  position: relative;
   background: var(--bg-white);
   border: 1px solid var(--border-color);
   border-radius: 16px;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .admin-tasks-card-header {
@@ -154,6 +155,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  position: relative;
+z-index: 10;
+overflow: visible;
 }
 
 .admin-tasks-card-header h2 {
@@ -672,4 +676,53 @@
 .admin-tasks-page .task-stat-card.clickable:focus-visible {
   outline: 2px solid #f6af1d;
   outline-offset: 3px;
+}
+.admin-task-status-dropdown {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .admin-task-status-dropdown {
+    width: 100%;
+  }
+}
+/* Admin Tasks Dropdown Position Fix */
+
+.task-header-actions {
+  position: relative;
+  z-index: 20;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.admin-task-status-dropdown {
+  position: relative;
+  width: 140px;
+  min-width: 140px;
+  flex-shrink: 0;
+}
+
+.admin-task-status-dropdown .custom-dropdown-menu {
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  z-index: 1300;
+}
+
+@media (max-width: 750px) {
+  .admin-task-status-dropdown {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-task-status-dropdown .custom-dropdown-menu {
+    width: 100%;
+    max-width: 100%;
+    left: 0;
+    right: auto;
+  }
 }

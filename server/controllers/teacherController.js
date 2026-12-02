@@ -208,7 +208,7 @@ const getTeacherById = async (req, res) => {
 ===================================================== */
 
 const getTeacherStudentOverview = async (teacherId) => {
-
+  // Only ACTIVE batches assigned to this teacher
   const batches = await Batch.find({
     status: "ACTIVE",
     $or: [
@@ -220,30 +220,17 @@ const getTeacherStudentOverview = async (teacherId) => {
     .sort({ startTime: 1 })
     .lean();
 
+  // batchId is the only canonical student-to-batch relation
   const batchIds = batches.map((batch) => batch._id);
-
-  const batchTimings = [
-    ...new Set(
-      batches
-        .map((batch) => batch.batchTiming?.trim())
-        .filter(Boolean)
-    ),
-  ];
 
   const students = batchIds.length
     ? await User.find({
         role: "STUDENT",
-        $or: [
-          { batchId: { $in: batchIds } },
-          {
-            batchId: null,
-            batchTiming: { $in: batchTimings },
-          },
-        ],
+        batchId: { $in: batchIds },
       })
         .select(
-  "_id name email phone avatar batchId batchTiming isActive status studentId"
-)
+          "_id name email phone avatar batchId batchTiming isActive status studentId"
+        )
         .sort({ name: 1 })
         .lean()
     : [];
@@ -251,21 +238,22 @@ const getTeacherStudentOverview = async (teacherId) => {
   const studentIds = students.map((student) => student._id);
 
   const [attendanceRecords, tasks] = await Promise.all([
-
     studentIds.length
       ? Attendance.find({
           studentId: { $in: studentIds },
-        }).select("studentId status").lean()
+        })
+          .select("studentId status")
+          .lean()
       : [],
 
     batchIds.length
       ? Task.find({
           batchId: { $in: batchIds },
-        }).select("submissions").lean()
+        })
+          .select("submissions")
+          .lean()
       : [],
   ]);
-
-  /* ATTENDANCE CALCULATION */
 
   /* ATTENDANCE CALCULATION */
 
@@ -297,10 +285,12 @@ const getTeacherStudentOverview = async (teacherId) => {
 
   const performanceMap = new Map();
 
+  const studentIdSet = new Set(
+    studentIds.map((id) => String(id))
+  );
+
   tasks.forEach((task) => {
-
     (task.submissions || []).forEach((submission) => {
-
       if (
         submission.status !== "APPROVED" ||
         !Number.isFinite(Number(submission.score))
@@ -310,7 +300,7 @@ const getTeacherStudentOverview = async (teacherId) => {
 
       const id = String(submission.studentId);
 
-      if (!studentIds.some((studentId) => String(studentId) === id)) {
+      if (!studentIdSet.has(id)) {
         return;
       }
 
@@ -328,7 +318,7 @@ const getTeacherStudentOverview = async (teacherId) => {
     });
   });
 
-  /* BATCH LOOKUP */
+  /* BATCH LOOKUP - batchId ONLY */
 
   const batchMap = new Map();
 
@@ -336,41 +326,35 @@ const getTeacherStudentOverview = async (teacherId) => {
     batchMap.set(String(batch._id), batch);
   });
 
-  const timingMap = new Map();
-
-  batches.forEach((batch) => {
-    if (batch.batchTiming) {
-      timingMap.set(batch.batchTiming.trim(), batch);
-    }
-  });
-
   /* FINAL STUDENT DATA */
 
   const formattedStudents = students.map((student) => {
-
     const id = String(student._id);
 
     const attendance = attendanceMap.get(id);
     const performance = performanceMap.get(id);
 
-    const batch =
-      (student.batchId
-        ? batchMap.get(String(student.batchId))
-        : null) ||
-      timingMap.get(student.batchTiming?.trim()) ||
-      null;
+    const batchId = student.batchId
+      ? String(student.batchId)
+      : null;
+
+    const batch = batchId
+      ? batchMap.get(batchId) || null
+      : null;
+
+    const totalAttendance = attendance
+      ? attendance.present + attendance.absent + attendance.leave
+      : 0;
 
     return {
       ...student,
 
-       attendance:
-  attendance &&
-  (attendance.present + attendance.absent + attendance.leave) > 0
-    ? Math.round(
-        (attendance.present /
-          (attendance.present + attendance.absent + attendance.leave)) * 100
-      )
-    : null,
+      attendance:
+        totalAttendance > 0
+          ? Math.round(
+              (attendance.present / totalAttendance) * 100
+            )
+          : null,
 
       performance:
         performance?.count > 0
@@ -391,10 +375,9 @@ const getTeacherStudentOverview = async (teacherId) => {
           }
         : null,
 
-      batchId: batch?._id || student.batchId || null,
+      batchId: student.batchId || null,
 
-      batchTiming:
-        batch?.batchTiming || student.batchTiming || "",
+      batchTiming: batch?.batchTiming || student.batchTiming || "",
     };
   });
 
@@ -435,6 +418,7 @@ const getTeacherStudentOverview = async (teacherId) => {
     },
   };
 };
+
 /* =====================================================
    GET TEACHER DASHBOARD
 

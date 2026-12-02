@@ -531,7 +531,12 @@ const getBatchTiming = (batch) => {
     (batch) => batch.status === "ACTIVE"
   ).length;
 
-  const totalStudents = batches.reduce(
+ const totalStudents = batches
+  .filter(
+    (batch) =>
+      String(batch.status || "").toUpperCase() !== "COMPLETED"
+  )
+  .reduce(
     (total, batch) => total + getStudentCount(batch),
     0
   );

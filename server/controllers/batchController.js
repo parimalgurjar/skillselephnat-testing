@@ -1,14 +1,16 @@
+
 const Batch = require("../models/Batch");
 const User = require("../models/User");
 const mongoose = require("mongoose");
+
 /* =====================================================
    HELPER - CANONICAL STUDENT COUNT
 
-   PRIMARY:
+   PRIMARY AND ONLY SOURCE:
    User.batchId -> Batch._id
 
-   LEGACY FALLBACK:
-   Only students without batchId can match batchTiming.
+   Do not use batchTiming as a fallback because multiple
+   batches can share the same timing.
 ===================================================== */
 
 const getStudentCountForBatch = async (
@@ -17,20 +19,7 @@ const getStudentCountForBatch = async (
 ) => {
   const filter = {
     role: "STUDENT",
-
-    $or: [
-      {
-        batchId: batch._id,
-      },
-
-      /*
-        Legacy records only
-      */
-      {
-        batchId: null,
-        batchTiming: batch.batchTiming,
-      },
-    ],
+    batchId: batch._id,
   };
 
   if (activeOnly) {
@@ -63,16 +52,18 @@ const validateAttendanceTeachers = async (
         .map((id) => id.toString())
     ),
   ];
-const invalidTeacherIds = uniqueTeacherIds.filter(
-  (id) => !mongoose.isValidObjectId(id)
-);
 
-if (invalidTeacherIds.length > 0) {
-  return {
-    success: false,
-    message: "One or more attendance teacher IDs are invalid",
-  };
-}
+  const invalidTeacherIds = uniqueTeacherIds.filter(
+    (id) => !mongoose.isValidObjectId(id)
+  );
+
+  if (invalidTeacherIds.length > 0) {
+    return {
+      success: false,
+      message: "One or more attendance teacher IDs are invalid",
+    };
+  }
+
   /*
     Empty attendance teacher assignment
     is allowed.
@@ -436,12 +427,17 @@ const createBatch = async (
     }
 
     /* ================= VALIDATE EDUCATOR ================= */
-if (educator && !mongoose.isValidObjectId(educator)) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid educator ID",
-  });
-}
+
+    if (
+      educator &&
+      !mongoose.isValidObjectId(educator)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid educator ID",
+      });
+    }
+
     if (educator) {
       const teacher =
         await User.findOne({
@@ -493,6 +489,7 @@ if (educator && !mongoose.isValidObjectId(educator)) {
           Always save standardized
           weekday array.
         */
+
         classDays:
           normalizedClassDays,
 
@@ -563,6 +560,13 @@ const updateBatch = async (
     const { id } =
       req.params;
 
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid batch ID",
+      });
+    }
+
     const batch =
       await Batch.findById(id);
 
@@ -570,6 +574,16 @@ const updateBatch = async (
       return res.status(404).json({
         success: false,
         message: "Batch not found",
+      });
+    }
+
+    // Prevent editing a completed batch
+    if (
+      String(batch.status || "").toUpperCase() === "COMPLETED"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Completed batches cannot be modified.",
       });
     }
 
@@ -607,6 +621,15 @@ const updateBatch = async (
       req.body.educator !== undefined &&
       req.body.educator
     ) {
+      if (
+        !mongoose.isValidObjectId(req.body.educator)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid educator ID",
+        });
+      }
+
       const teacher =
         await User.findOne({
           _id:
@@ -633,9 +656,18 @@ const updateBatch = async (
 
     if (
       req.body.code !== undefined &&
-      req.body.code.trim().toUpperCase() !==
-        batch.code
+      (
+        typeof req.body.code !== "string" ||
+        req.body.code.trim().toUpperCase() !== batch.code
+      )
     ) {
+      if (typeof req.body.code !== "string" || !req.body.code.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid batch code",
+        });
+      }
+
       const existingCode =
         await Batch.findOne({
           code:
@@ -656,11 +688,6 @@ const updateBatch = async (
         });
       }
     }
-
-    /* ================= SAVE OLD TIMING ================= */
-
-    const previousBatchTiming =
-      batch.batchTiming;
 
     /* ================= FINAL TIME VALUES ================= */
 
@@ -729,8 +756,6 @@ const updateBatch = async (
       }
     );
 
-   
-
     if (
       req.body.classDays !==
       undefined
@@ -775,6 +800,9 @@ const updateBatch = async (
 
     /* =================================================
        SYNC STUDENTS USING CANONICAL batchId
+
+       Never migrate students by batchTiming.
+       Different batches may share identical timings.
     ================================================= */
 
     await User.updateMany(
@@ -789,36 +817,6 @@ const updateBatch = async (
         },
       }
     );
-
-    /* =================================================
-       MIGRATE LEGACY STUDENTS
-    ================================================= */
-
-    if (
-      previousBatchTiming &&
-      previousBatchTiming !==
-        updatedBatchTiming
-    ) {
-      await User.updateMany(
-        {
-          role: "STUDENT",
-
-          batchId: null,
-
-          batchTiming:
-            previousBatchTiming,
-        },
-        {
-          $set: {
-            batchId:
-              batch._id,
-
-            batchTiming:
-              updatedBatchTiming,
-          },
-        }
-      );
-    }
 
     /* ================= FETCH UPDATED BATCH ================= */
 
@@ -888,19 +886,29 @@ const deleteBatch = async (
   try {
     const { id } = req.params;
 
-if (!mongoose.isValidObjectId(id)) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid batch ID",
-  });
-}
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid batch ID",
+      });
+    }
 
-const batch = await Batch.findById(id);
+    const batch = await Batch.findById(id);
 
     if (!batch) {
       return res.status(404).json({
         success: false,
         message: "Batch not found",
+      });
+    }
+
+    // Preserve completed batch and its historical records
+    if (
+      String(batch.status || "").toUpperCase() === "COMPLETED"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Completed batches cannot be deleted.",
       });
     }
 
@@ -957,10 +965,22 @@ const getBatchStats = async (
         status: "ACTIVE",
       });
 
-    const totalStudents =
-      await User.countDocuments({
-        role: "STUDENT",
-      });
+    // Get completed batch IDs
+    const completedBatches = await Batch.find({
+      status: "COMPLETED",
+    }).select("_id");
+
+    const completedBatchIds = completedBatches.map(
+      (batch) => batch._id
+    );
+
+    // Count students excluding completed batches
+    const totalStudents = await User.countDocuments({
+      role: "STUDENT",
+      batchId: {
+        $nin: completedBatchIds,
+      },
+    });
 
     return res.status(200).json({
       success: true,
@@ -1008,26 +1028,36 @@ const getBatchByTiming = async (
       });
     }
 
-    const batch =
-      await Batch.findOne({
-        batchTiming:
-          batchTiming.trim(),
-      })
-        .populate(
-          "educator",
-          "name email phone"
-        )
-        .populate(
-          "attendanceTeachers",
-          "name email phone role"
-        );
+    const matchingBatches = await Batch.find({
+      batchTiming: batchTiming.trim(),
+    })
+      .populate(
+        "educator",
+        "name email phone"
+      )
+      .populate(
+        "attendanceTeachers",
+        "name email phone role"
+      );
 
-    if (!batch) {
+    if (matchingBatches.length === 0) {
       return res.status(404).json({
         success: false,
         message: "Batch not found",
       });
     }
+
+    // Timing is not a unique batch identifier.
+    // Do not silently select the wrong batch when timings repeat.
+    if (matchingBatches.length > 1) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Multiple batches have this timing. Please use the batch ID instead.",
+      });
+    }
+
+    const batch = matchingBatches[0];
 
     const studentCount =
       await getStudentCountForBatch(
@@ -1071,4 +1101,3 @@ module.exports = {
   getBatchStats,
   getBatchByTiming,
 };
-

@@ -1,6 +1,7 @@
 
 const Doubt = require("../models/Doubt");
 const User = require("../models/User");
+const Batch = require("../models/Batch");
 const mongoose = require("mongoose");
 const { notify } = require("../services/notificationService");
 const uploadToCloudinary = require("../utils/uploadToCloudinary");
@@ -14,6 +15,27 @@ const escapeRegex = (text) => {
 };
 
 /* =====================================================
+   CHECK STUDENT BATCH STATUS
+   ONLY ACTIVE BATCHES CAN MODIFY DOUBTS
+===================================================== */
+
+const isStudentBatchActive = async (studentId) => {
+  const student = await User.findById(studentId)
+    .select("batchId")
+    .lean();
+
+  if (!student || !student.batchId) {
+    return false;
+  }
+
+  const batch = await Batch.findById(student.batchId)
+    .select("status")
+    .lean();
+
+  return batch?.status === "ACTIVE";
+};
+
+/* =====================================================
    CREATE DOUBT
    STUDENT ONLY
 ===================================================== */
@@ -21,6 +43,16 @@ const escapeRegex = (text) => {
 const createDoubt = async (req, res) => {
   try {
     const { topic, title, description, attachments } = req.body;
+
+    const isActiveBatch = await isStudentBatchActive(req.user._id);
+
+    if (!isActiveBatch) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Doubts can only be submitted by students of active batches.",
+      });
+    }
 
     if (
       typeof topic !== "string" ||
@@ -112,6 +144,7 @@ const createDoubt = async (req, res) => {
 
 /* =====================================================
    GET ACCESSIBLE DOUBTS
+   HISTORICAL DOUBTS REMAIN READABLE
 ===================================================== */
 
 const getDoubts = async (req, res) => {
@@ -311,6 +344,20 @@ const addDoubtReply = async (req, res) => {
       });
     }
 
+    /* BLOCK REPLIES FOR INACTIVE / COMPLETED BATCHES */
+
+    const isActiveBatch = await isStudentBatchActive(
+      doubt.studentId
+    );
+
+    if (!isActiveBatch) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Replies are disabled for doubts belonging to completed or inactive batches.",
+      });
+    }
+
     /* BLOCK REPLIES TO RESOLVED DOUBTS */
 
     if (doubt.status === "RESOLVED") {
@@ -391,6 +438,20 @@ const resolveDoubt = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to resolve this doubt",
+      });
+    }
+
+    /* BLOCK RESOLUTION FOR INACTIVE / COMPLETED BATCHES */
+
+    const isActiveBatch = await isStudentBatchActive(
+      doubt.studentId
+    );
+
+    if (!isActiveBatch) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Doubt resolution is disabled for completed or inactive batches.",
       });
     }
 

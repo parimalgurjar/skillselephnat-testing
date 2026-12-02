@@ -654,14 +654,21 @@ const createTeacherAnnouncement = async (req, res) => {
 
       const batch = await Batch.findById(batchId);
 
-      if (!batch) {
-        return res.status(404).json({
-          success: false,
-          message: "Selected batch not found",
-        });
-      }
+if (!batch) {
+  return res.status(404).json({
+    success: false,
+    message: "Selected batch not found",
+  });
+}
 
-      validBatchId = batch._id;
+if (batch.status !== "ACTIVE") {
+  return res.status(403).json({
+    success: false,
+    message: "Announcements cannot be created for inactive or completed batches.",
+  });
+}
+
+validBatchId = batch._id;
     }
 
     // CREATE

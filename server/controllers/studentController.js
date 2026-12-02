@@ -15,35 +15,15 @@ const LeaveRequest = require("../models/LeaveRequest");
 const isValidObjectId = (id) =>
   mongoose.Types.ObjectId.isValid(id);
 
+
 const getValidBatch = async (
   batchId,
   batchTiming,
   { allowEmpty = false } = {}
 ) => {
-  if (batchId) {
-    if (!isValidObjectId(batchId)) {
-      return {
-        success: false,
-        message: "Invalid batch ID",
-      };
-    }
+  // Batch ID is the only valid way to identify a batch.
+  // batchTiming is only a display/compatibility field.
 
-    const batch = await Batch.findById(batchId);
-
-    if (!batch) {
-      return {
-        success: false,
-        message: "Selected batch not found",
-      };
-    }
-
-    return {
-      success: true,
-      batch,
-    };
-  }
-
-  /* Type check for batchTiming to prevent runtime TypeError on non-string inputs */
   if (
     batchTiming !== undefined &&
     batchTiming !== null &&
@@ -55,38 +35,50 @@ const getValidBatch = async (
     };
   }
 
-  /*
-    Backward compatibility for old frontend
-  */
+  if (!batchId) {
+    return allowEmpty
+      ? {
+          success: true,
+          batch: null,
+        }
+      : {
+          success: false,
+          message:
+            "Valid Batch ID is required. Please select a batch.",
+        };
+  }
 
-  if (batchTiming?.trim()) {
-    const batch = await Batch.findOne({
-      batchTiming: batchTiming.trim(),
-    });
-
-    if (!batch) {
-      return {
-        success: false,
-        message: "Selected batch timing does not exist",
-      };
-    }
-
+  if (!isValidObjectId(batchId)) {
     return {
-      success: true,
-      batch,
+      success: false,
+      message: "Invalid batch ID",
     };
   }
 
-  return allowEmpty
-    ? {
-        success: true,
-        batch: null,
-      }
-    : {
-        success: false,
-        message: "Please select a valid batch",
-      };
+  const batch = await Batch.findById(batchId);
+
+  if (!batch) {
+    return {
+      success: false,
+      message: "Selected batch not found",
+    };
+  }
+
+  // Completed batches cannot receive new student assignments.
+  if (batch.status === "COMPLETED") {
+    return {
+      success: false,
+      message:
+        "Students cannot be assigned to a completed batch.",
+    };
+  }
+
+  return {
+    success: true,
+    batch,
+  };
 };
+
 
 /* =====================================================
    POPULATE STUDENT

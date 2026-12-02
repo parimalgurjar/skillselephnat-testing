@@ -605,6 +605,21 @@ if (!task) {
       "Task not found",
   });
 }
+/* BLOCK EDITING TASKS OF COMPLETED BATCHES */
+
+const currentBatch = await Batch.findById(
+  task.batchId
+).select("status");
+
+if (
+  !currentBatch ||
+  String(currentBatch.status || "").toUpperCase() !== "ACTIVE"
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Tasks of completed or inactive batches cannot be modified.",
+  });
+}
 
 /* Teacher ownership */
 
@@ -664,21 +679,25 @@ if (batchId !== undefined) {
     });
   }
 
-  const batch =
-    await Batch.findById(
-      batchId
-    );
+const batch = await Batch.findById(batchId);
 
-  if (!batch) {
-    return res.status(404).json({
-      success: false,
-      message:
-        "Batch not found",
-    });
-  }
+if (!batch) {
+  return res.status(404).json({
+    success: false,
+    message: "Batch not found",
+  });
+}
 
-  task.batchId =
-    batchId;
+if (
+  String(batch.status || "").toUpperCase() !== "ACTIVE"
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Tasks can only be assigned to active batches.",
+  });
+}
+
+task.batchId = batchId;
 }
 
 /* ================= PRIORITY ================= */
@@ -908,7 +927,21 @@ if (!task) {
       "Task not found",
   });
 }
+/* BLOCK DELETING TASKS OF COMPLETED BATCHES */
 
+const taskBatch = await Batch.findById(
+  task.batchId
+).select("status");
+
+if (
+  !taskBatch ||
+  String(taskBatch.status || "").toUpperCase() !== "ACTIVE"
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Tasks of completed or inactive batches cannot be deleted.",
+  });
+}
 if (
   req.user.role === "TEACHER" &&
   task.createdBy.toString() !==
@@ -1180,7 +1213,19 @@ if (!student.batchId) {
       "No batch assigned to student",
   });
 }
+const studentBatch = await Batch.findById(
+  student.batchId
+).select("status");
 
+if (
+  !studentBatch ||
+  String(studentBatch.status || "").toUpperCase() !== "ACTIVE"
+) {
+  return res.status(403).json({
+    success: false,
+    message: "Task progress is disabled for completed or inactive batches.",
+  });
+}
 const task =
   await Task.findOne({
     _id: id,
@@ -1368,141 +1413,145 @@ return res.status(500).json({
 STUDENT - SUBMIT TASK
 ===================================================== */
 
+
+/* =====================================================
+STUDENT - SUBMIT TASK
+ACTIVE BATCH ONLY
+===================================================== */
+
 const submitTask = async (req, res) => {
-try {
-const { id } = req.params;
+  try {
+    const { id } = req.params;
 
+    /* VALIDATE TASK ID */
 
-if (
-  !isValidObjectId(id)
-) {
-  return res.status(400).json({
-    success: false,
-    message:
-      "Invalid task ID",
-  });
-}
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid task ID",
+      });
+    }
 
-const student =
-  await User.findOne({
-    _id: req.user._id,
-    role: "STUDENT",
-    isActive: true,
-  })
-    .select("batchId")
-    .lean();
+    /* GET ACTIVE STUDENT */
 
-if (!student) {
-  return res.status(404).json({
-    success: false,
-    message:
-      "Student not found",
-  });
-}
+    const student = await User.findOne({
+      _id: req.user._id,
+      role: "STUDENT",
+      isActive: true,
+    })
+      .select("batchId")
+      .lean();
 
-if (!student.batchId) {
-  return res.status(400).json({
-    success: false,
-    message:
-      "No batch assigned to student",
-  });
-}
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: "Student not found",
+      });
+    }
 
-const task =
-  await Task.findOne({
-    _id: id,
-    batchId:
-      student.batchId,
-    status: "ACTIVE",
-  });
+    if (!student.batchId) {
+      return res.status(400).json({
+        success: false,
+        message: "No batch assigned to student",
+      });
+    }
 
-if (!task) {
-  return res.status(404).json({
-    success: false,
-    message:
-      "Task not found",
-  });
-}
+    /* VERIFY STUDENT BATCH STATUS */
 
-const submission =
-  task.submissions.find(
-    (item) =>
-      item.studentId.toString() ===
-      req.user._id.toString()
-  );
+    const studentBatch = await Batch.findById(
+      student.batchId
+    )
+      .select("status")
+      .lean();
 
-if (!submission) {
-  return res.status(400).json({
-    success: false,
-    message:
-      "Please save your task progress before submitting",
-  });
-}
+    if (
+      !studentBatch ||
+      String(studentBatch.status || "").toUpperCase() !== "ACTIVE"
+    ) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Task submission is disabled for completed or inactive batches.",
+      });
+    }
 
-if (
-  submission.status === "APPROVED"
-) {
-  return res.status(400).json({
-    success: false,
-    message:
-      "Task is already approved",
-  });
-}
+    /* FIND TASK ONLY IN STUDENT'S BATCH */
 
-if (
-  submission.status === "PENDING"
-) {
-  return res.status(400).json({
-    success: false,
-    message:
-      "Task is already pending review",
-  });
-}
+    const task = await Task.findOne({
+      _id: id,
+      batchId: student.batchId,
+      status: "ACTIVE",
+    });
 
-submission.status =
-  "PENDING";
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: "Task not found",
+      });
+    }
 
-submission.submittedAt =
-  new Date();
+    /* FIND STUDENT SUBMISSION */
 
-submission.reviewedBy =
-  null;
+    const submission = task.submissions.find(
+      (item) =>
+        item.studentId.toString() ===
+        req.user._id.toString()
+    );
 
-submission.reviewedAt =
-  null;
+    if (!submission) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Please save your task progress before submitting",
+      });
+    }
 
-await task.save();
+    if (submission.status === "APPROVED") {
+      return res.status(400).json({
+        success: false,
+        message: "Task is already approved",
+      });
+    }
 
-await notify("TASK_SUBMITTED", {
-  actor: req.user._id,
-  entity: task,
-  studentId: req.user._id,
-  eventId: `${submission._id}:${submission.submittedAt.toISOString()}`,
-});
+    if (submission.status === "PENDING") {
+      return res.status(400).json({
+        success: false,
+        message: "Task is already pending review",
+      });
+    }
 
-return res.status(200).json({
-  success: true,
-  message: "Task submitted for teacher review",
-  submission,
-});
+    /* SUBMIT FOR REVIEW */
 
+    submission.status = "PENDING";
+    submission.submittedAt = new Date();
+    submission.reviewedBy = null;
+    submission.reviewedAt = null;
 
-} catch (error) {
-console.error(
-"Submit Task Error:",
-error
-);
+    await task.save();
 
+    await notify("TASK_SUBMITTED", {
+      actor: req.user._id,
+      entity: task,
+      studentId: req.user._id,
+      eventId: `${submission._id}:${submission.submittedAt.toISOString()}`,
+    });
 
-return res.status(500).json({
-  success: false,
-  message:
-    "Unable to submit task",
-});
+    return res.status(200).json({
+      success: true,
+      message: "Task submitted for teacher review",
+      submission,
+    });
 
+  } catch (error) {
+    console.error("Submit Task Error:", error);
 
-}
+    return res.status(500).json({
+      success: false,
+      message: "Unable to submit task",
+    });
+  }
 };
+
 
 /* =====================================================
 TEACHER - GET PENDING REPORTS

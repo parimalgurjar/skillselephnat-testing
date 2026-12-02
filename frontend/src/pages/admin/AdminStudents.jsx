@@ -24,7 +24,7 @@ import {
     getBatchLabel,
 } from "../../utils/batchUtils";
 import "./AdminStudents.css";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 const initialFormState = {
   name: "",
   email: "",
@@ -223,6 +223,17 @@ const AdminStudents = () => {
 
     return map;
   }, [batches]);
+  const isCompletedBatchStudent = (student) => {
+  const batchId = getBatchId(student);
+
+  if (!batchId) return false;
+
+  const batch = batchMap[String(batchId)];
+
+  return (
+    String(batch?.status || "").toUpperCase() === "COMPLETED"
+  );
+};
 
   /* =====================================================
      GET BATCH DETAILS
@@ -632,16 +643,19 @@ const AdminStudents = () => {
      STUDENT STATS
   ===================================================== */
 
-  const totalStudents = students.length;
+const countableStudents = students.filter(
+  (student) => !isCompletedBatchStudent(student)
+);
 
-  const activeStudents = students.filter(
-    isStudentActive
-  ).length;
+const totalStudents = countableStudents.length;
 
-  const inactiveStudents = students.filter(
-    (student) => !isStudentActive(student)
-  ).length;
+const activeStudents = countableStudents.filter(
+  isStudentActive
+).length;
 
+const inactiveStudents = countableStudents.filter(
+  (student) => !isStudentActive(student)
+).length;
   /* =====================================================
      LOADING
   ===================================================== */
@@ -790,29 +804,26 @@ const AdminStudents = () => {
 
             {/* BATCH FILTER */}
 
-            <select
-              className="batch-filter"
-              value={batchFilter}
-              onChange={(e) => setBatchFilter(e.target.value)}
-            >
-              <option value="All Batches">
-                All Batches
-              </option>
-
-             {batches.map((batch) => (
-  <option
-    key={batch._id}
-    value={batch._id}
-  >
-    {getBatchLabel({
-      ...batch,
-      batchTiming:
-        getBatchTimingDisplay(batch) ||
-        batch.batchTiming,
-    })}
-  </option>
-))}
-            </select>
+            <CustomDropdown
+  className="admin-students-batch-dropdown"
+  value={batchFilter}
+  onChange={setBatchFilter}
+  options={[
+    {
+      value: "All Batches",
+      label: "All Batches",
+    },
+    ...batches.map((batch) => ({
+      value: batch._id,
+      label: getBatchLabel({
+        ...batch,
+        batchTiming:
+          getBatchTimingDisplay(batch) ||
+          batch.batchTiming,
+      }),
+    })),
+  ]}
+/>
 
           </div>
         </div>

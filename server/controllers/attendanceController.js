@@ -102,8 +102,18 @@ const formatBatchTiming = (batch) => {
    GET VALID BATCH
 
    Priority:
-   1. batchId
-   2. batchTiming (legacy)
+1. batchId
+2. batchTiming (legacy)
+===================================================== */
+
+
+/* =====================================================
+   GET VALID BATCH
+
+   IMPORTANT:
+- batchId is the ONLY batch identifier.
+- batchTiming is display-only.
+- Never identify a batch using batchTiming.
 ===================================================== */
 
 const getValidBatch = async (
@@ -111,72 +121,48 @@ const getValidBatch = async (
   batchTiming,
   requireActive = true
 ) => {
-  let batch = null;
+  // Never fall back to batchTiming.
+  // Multiple batches can share the same timing.
 
-  if (batchId) {
-    if (!isValidObjectId(batchId)) {
-      return {
-        success: false,
-        message: "Invalid batch ID",
-      };
-    }
-
-    const filter = {
-      _id: batchId,
-    };
-
-    if (requireActive) {
-      filter.status = "ACTIVE";
-    }
-
-    batch = await Batch.findOne(filter)
-      .lean();
-
-    if (!batch) {
-      return {
-        success: false,
-        message: requireActive
-          ? "Selected batch was not found or is inactive"
-          : "Selected batch was not found",
-      };
-    }
-
+  if (!batchId) {
     return {
-      success: true,
-      batch,
+      success: false,
+      message:
+        "Valid Batch ID is required. Please select a batch.",
     };
   }
 
-  if (batchTiming?.trim()) {
-    const filter = {
-      batchTiming: batchTiming.trim(),
-    };
-
-    if (requireActive) {
-      filter.status = "ACTIVE";
-    }
-
-    batch = await Batch.findOne(filter)
-      .lean();
-
-    if (!batch) {
-      return {
-        success: false,
-        message: requireActive
-          ? "Selected batch timing was not found or is inactive"
-          : "Selected batch timing was not found",
-      };
-    }
-
+  if (!isValidObjectId(batchId)) {
     return {
-      success: true,
-      batch,
+      success: false,
+      message: "Invalid batch ID",
+    };
+  }
+
+  const filter = {
+    _id: batchId,
+  };
+
+  // Attendance marking/loading is allowed only
+  // for ACTIVE batches.
+  if (requireActive) {
+    filter.status = "ACTIVE";
+  }
+
+  const batch = await Batch.findOne(filter).lean();
+
+  if (!batch) {
+    return {
+      success: false,
+      message: requireActive
+        ? "Selected batch was not found or is inactive/completed"
+        : "Selected batch was not found",
     };
   }
 
   return {
-    success: false,
-    message: "Please select a valid batch",
+    success: true,
+    batch,
   };
 };
 
@@ -682,15 +668,51 @@ const getAttendanceStats = async (req, res) => {
     }
 
     // Count only active students with an assigned current batch.
-    const studentFilter = {
-      role: "STUDENT",
-      isActive: true,
-      batchId: { $exists: true, $ne: null },
-    };
+   // Exclude students belonging to completed batches.
+const completedBatches = await Batch.find({
+  status: "COMPLETED",
+})
+  .select("_id")
+  .lean();
 
-    if (batchId) {
-      studentFilter.batchId = batchId;
-    }
+const completedBatchIds = completedBatches.map(
+  (batch) => batch._id
+);
+
+// If admin specifically selects a completed batch,
+// return zero active attendance statistics.
+if (
+  batchId &&
+  completedBatchIds.some(
+    (id) => id.toString() === batchId.toString()
+  )
+) {
+  return res.status(200).json({
+    success: true,
+    stats: {
+      totalStudents: 0,
+      presentToday: 0,
+      absentToday: 0,
+      leaveToday: 0,
+      unmarkedStudents: 0,
+      averageAttendance: 0,
+    },
+  });
+}
+
+const studentFilter = {
+  role: "STUDENT",
+  isActive: true,
+  batchId: {
+    $exists: true,
+    $ne: null,
+    $nin: completedBatchIds,
+  },
+};
+
+if (batchId) {
+  studentFilter.batchId = batchId;
+}
 
     const activeStudents = await User.find(studentFilter)
       .select("_id batchId")
@@ -830,7 +852,9 @@ const getMyBatches = async (
   res
 ) => {
   try {
-    let filter = {};
+    let filter = {
+  status: "ACTIVE",
+};
 
     /* ===============================================
        TEACHER:
@@ -974,11 +998,11 @@ const getStudentsForAttendance =
       /* RESOLVE BATCH */
 
       const batchValidation =
-        await getValidBatch(
-          batchId,
-          batchTiming,
-          false
-        );
+  await getValidBatch(
+    batchId,
+    batchTiming,
+    true
+  );
 
       if (!batchValidation.success) {
         return res.status(400).json({
@@ -1160,11 +1184,11 @@ const formattedStudents = students.map((student) => {
 
    RULES:
 
-   1. Admin can mark/edit anytime
-   2. Only assigned teachers can mark attendance
-   3. First teacher becomes attendance owner
-   4. Original teacher can edit within 12 hours
-   5. Other teachers cannot edit
+1. Admin can mark/edit anytime
+2. Only assigned teachers can mark attendance
+3. First teacher becomes attendance owner
+4. Original teacher can edit within 12 hours
+5. Other teachers cannot edit
 ===================================================== */
 
 const markAttendance =
@@ -1439,6 +1463,7 @@ if (
       `Attendance must be submitted for all ${totalActiveStudents} active students`,
   });
 }
+
 
       /* ===============================================
          CHECK EXISTING ATTENDANCE

@@ -67,7 +67,19 @@ const isStudentActive = (student) => {
     student.status === "ACTIVE"
   );
 };
+const isCompletedBatchStudent = (student, batches) => {
+  const batchId = getStudentBatchId(student);
 
+  if (!batchId) return false;
+
+  const batch = batches.find(
+    (item) => String(item._id) === String(batchId)
+  );
+
+  return (
+    String(batch?.status || "").toUpperCase() === "COMPLETED"
+  );
+};
 /* =====================================================
    TEACHER STUDENTS
 ===================================================== */
@@ -153,8 +165,12 @@ const TeacherStudents = () => {
   const matchingStudents = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return students.filter((student) => {
-      const studentName = (student.name || "").toLowerCase();
+   return students.filter((student) => {
+  if (isCompletedBatchStudent(student, batches)) {
+    return false;
+  }
+
+  const studentName = (student.name || "").toLowerCase();
       const studentEmail = (student.email || "").toLowerCase();
       const studentPhone = (student.phone || "").toLowerCase();
 
@@ -171,7 +187,7 @@ const TeacherStudents = () => {
 
       return matchesSearch && matchesBatch;
     });
-  }, [students, search, selectedBatchId]);
+  }, [students, batches, search, selectedBatchId]);
 
   /* =====================================================
      CARD CLICK FILTER

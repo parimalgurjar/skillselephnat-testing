@@ -69,13 +69,17 @@ const getStudentDashboard = async (req, res) => {
 
     /* ===============================================
        TASKS
+       Use batchId, not batchTiming.
+
+       Historical tasks remain visible even when
+       the student's batch is completed.
     =============================================== */
 
     let tasks = [];
 
-    if (student.batchTiming) {
+    if (student.batchId) {
       tasks = await Task.find({
-        batch: student.batchTiming,
+        batchId: student.batchId,
         status: {
           $ne: "DRAFT",
         },
@@ -434,16 +438,24 @@ const getStudentProfile = async (req, res) => {
 const getAdminReports = async (req, res) => {
   try {
     /* ===============================================
-       GET ACTIVE STUDENTS
+       GET STUDENTS WITH CANONICAL BATCH RELATION
     =============================================== */
 
-  const students = await User.find({
-  role: "STUDENT",
-})
-  .select("_id name batchTiming status isActive")
-  .lean();
+    const students = await User.find({
+      role: "STUDENT",
+    })
+      .select("_id name batchId batchTiming status isActive")
+      .populate({
+        path: "batchId",
+        select: "_id status",
+      })
+      .lean();
+
     /* ===============================================
-       GET ACTIVE BATCHES
+       GET ALL BATCHES
+
+       Completed batches are included for
+       historical analytics.
     =============================================== */
 
     const batches = await Batch.find({})
@@ -455,18 +467,57 @@ const getAdminReports = async (req, res) => {
       })
       .lean();
 
+    const batchMap = new Map(
+      batches.map((batch) => [
+        String(batch._id),
+        batch,
+      ])
+    );
+
     /* ===============================================
-       GET ATTENDANCE
+       STUDENT BATCH ID HELPER
+    =============================================== */
+
+    const getStudentBatchId = (student) => {
+      const value = student?.batchId;
+
+      return value?._id
+        ? String(value._id)
+        : value
+          ? String(value)
+          : null;
+    };
+
+    /* ===============================================
+       GROUP STUDENTS BY BATCH ID
+    =============================================== */
+
+    const studentsByBatchId = new Map();
+
+    students.forEach((student) => {
+      const batchId = getStudentBatchId(student);
+
+      if (!batchId) return;
+
+      if (!studentsByBatchId.has(batchId)) {
+        studentsByBatchId.set(batchId, []);
+      }
+
+      studentsByBatchId.get(batchId).push(student);
+    });
+
+    /* ===============================================
+       GET ATTENDANCE BY BATCH ID
     =============================================== */
 
     const attendanceRecords = await Attendance.find({})
       .select(
-        "studentId batchTiming status date"
+        "studentId batchId status date"
       )
       .lean();
 
     /* ===============================================
-       GET TASKS
+       GET TASKS BY BATCH ID
     =============================================== */
 
     const tasks = await Task.find({
@@ -475,15 +526,31 @@ const getAdminReports = async (req, res) => {
       },
     })
       .select(
-        "batch submissions createdAt"
+        "batchId submissions createdAt status"
       )
       .lean();
 
     /* ===============================================
        TOTAL COUNTS
+
+       Exclude students belonging to completed batches.
+
+       Unassigned legacy students are retained.
+       Never guess their batch using batchTiming.
     =============================================== */
 
-    const totalStudents = students.length;
+    const totalStudents = students.filter((student) => {
+      const batchId = getStudentBatchId(student);
+
+      if (!batchId) return true;
+
+      const batch = batchMap.get(batchId);
+
+      return (
+        !batch ||
+        String(batch.status || "").toUpperCase() !== "COMPLETED"
+      );
+    }).length;
 
     const totalTeachers =
       await User.countDocuments({
@@ -493,7 +560,9 @@ const getAdminReports = async (req, res) => {
 
     /* ===============================================
        OVERALL ATTENDANCE
-       LEAVE COUNTED AS ABSENT
+
+       Historical records remain included.
+       LEAVE COUNTED AS ABSENT.
     =============================================== */
 
     const presentRecords =
@@ -524,8 +593,9 @@ const getAdminReports = async (req, res) => {
 
     /* ===============================================
        TASK COMPLETION
-       Only APPROVED submissions count
-       as completed.
+
+       Match task and students by batchId only.
+       Only APPROVED submissions count as completed.
     =============================================== */
 
     let totalTaskOpportunities = 0;
@@ -533,20 +603,32 @@ const getAdminReports = async (req, res) => {
     let approvedSubmissions = 0;
 
     tasks.forEach((task) => {
+      const taskBatchId = task.batchId
+        ? String(task.batchId)
+        : null;
+
+      if (!taskBatchId) return;
+
       const batchStudents =
-        students.filter(
-          (student) =>
-            student.batchTiming === task.batch
-        );
+        studentsByBatchId.get(taskBatchId) || [];
+
+      const batchStudentIds = new Set(
+        batchStudents.map(
+          (student) => String(student._id)
+        )
+      );
 
       totalTaskOpportunities +=
         batchStudents.length;
 
       approvedSubmissions +=
-        task.submissions?.filter(
+        (task.submissions || []).filter(
           (submission) =>
-            submission.status === "APPROVED"
-        ).length || 0;
+            submission.status === "APPROVED" &&
+            batchStudentIds.has(
+              String(submission.studentId)
+            )
+        ).length;
     });
 
     const taskCompletion =
@@ -569,27 +651,32 @@ const getAdminReports = async (req, res) => {
 
     /* ===============================================
        BATCH PERFORMANCE
+
+       Completed batches remain visible here
+       for historical performance.
+
+       All matching uses batchId.
     =============================================== */
 
     const batchPerformance =
       batches.map((batch) => {
-        const batchStudents =
-          students.filter(
-            (student) =>
-              student.batchTiming === batch.batchTiming
-          );
+        const batchId = String(batch._id);
 
-        const studentIds =
+        const batchStudents =
+          studentsByBatchId.get(batchId) || [];
+
+        const studentIds = new Set(
           batchStudents.map(
-            (student) => student._id.toString()
-          );
+            (student) => String(student._id)
+          )
+        );
 
         const batchAttendance =
           attendanceRecords.filter(
             (record) =>
-              record.batchTiming === batch.batchTiming ||
-              studentIds.includes(
-                record.studentId?.toString()
+              String(record.batchId) === batchId &&
+              studentIds.has(
+                String(record.studentId)
               )
           );
 
@@ -621,7 +708,7 @@ const getAdminReports = async (req, res) => {
         const batchTasks =
           tasks.filter(
             (task) =>
-              task.batch === batch.batchTiming
+              String(task.batchId) === batchId
           );
 
         const totalOpportunities =
@@ -632,10 +719,13 @@ const getAdminReports = async (req, res) => {
 
         batchTasks.forEach((task) => {
           batchApproved +=
-            task.submissions?.filter(
+            (task.submissions || []).filter(
               (submission) =>
-                submission.status === "APPROVED"
-            ).length || 0;
+                submission.status === "APPROVED" &&
+                studentIds.has(
+                  String(submission.studentId)
+                )
+            ).length;
         });
 
         const completion =
@@ -662,6 +752,9 @@ const getAdminReports = async (req, res) => {
           batchTiming:
             batch.batchTiming,
 
+          status:
+            batch.status,
+
           students:
             batchStudents.length,
 
@@ -677,6 +770,9 @@ const getAdminReports = async (req, res) => {
     /* ===============================================
        MONTHLY PERFORMANCE
        LAST 6 MONTHS
+
+       Preserve historical monthly records.
+       Task matching uses batchId.
     =============================================== */
 
     const monthlyData = [];
@@ -746,15 +842,41 @@ const getAdminReports = async (req, res) => {
       let monthApprovedTasks = 0;
 
       tasks.forEach((task) => {
-        const submissions =
-          task.submissions || [];
+        const taskBatchId = task.batchId
+          ? String(task.batchId)
+          : null;
+
+        if (!taskBatchId) return;
+
+        const batchStudents =
+          studentsByBatchId.get(taskBatchId) || [];
+
+        const batchStudentIds = new Set(
+          batchStudents.map(
+            (student) => String(student._id)
+          )
+        );
+
+        const taskCreatedAt =
+          new Date(task.createdAt);
+
+        if (
+          !Number.isNaN(taskCreatedAt.getTime()) &&
+          taskCreatedAt < nextMonth
+        ) {
+          monthTaskOpportunities +=
+            batchStudents.length;
+        }
 
         const approvedInMonth =
-          submissions.filter(
+          (task.submissions || []).filter(
             (submission) => {
               if (
                 submission.status !== "APPROVED" ||
-                !submission.reviewedAt
+                !submission.reviewedAt ||
+                !batchStudentIds.has(
+                  String(submission.studentId)
+                )
               ) {
                 return false;
               }
@@ -768,19 +890,6 @@ const getAdminReports = async (req, res) => {
               );
             }
           ).length;
-
-        const studentsInBatch =
-          students.filter(
-            (student) =>
-              student.batchTiming === task.batch
-          ).length;
-
-        if (
-          new Date(task.createdAt) < nextMonth
-        ) {
-          monthTaskOpportunities +=
-            studentsInBatch;
-        }
 
         monthApprovedTasks +=
           approvedInMonth;
@@ -825,6 +934,9 @@ const getAdminReports = async (req, res) => {
 
     /* ===============================================
        QUICK INSIGHTS
+
+       Pending task students are counted only
+       from ACTIVE batches.
     =============================================== */
 
     const batchesWithStudents =
@@ -851,23 +963,36 @@ const getAdminReports = async (req, res) => {
     const pendingTaskStudents =
       students.filter(
         (student) => {
+          const studentBatchId =
+            getStudentBatchId(student);
+
+          if (!studentBatchId) {
+            return false;
+          }
+
+          const studentBatch =
+            batchMap.get(studentBatchId);
+
+          if (
+            !studentBatch ||
+            String(studentBatch.status || "").toUpperCase() !== "ACTIVE"
+          ) {
+            return false;
+          }
+
           const studentTasks =
             tasks.filter(
               (task) =>
-                task.batch === student.batchTiming
+                String(task.batchId) === studentBatchId
             );
-
-          if (studentTasks.length === 0) {
-            return false;
-          }
 
           return studentTasks.some(
             (task) => {
               const submission =
-                task.submissions?.find(
+                (task.submissions || []).find(
                   (item) =>
-                    item.studentId?.toString() ===
-                    student._id.toString()
+                    String(item.studentId) ===
+                    String(student._id)
                 );
 
               return (

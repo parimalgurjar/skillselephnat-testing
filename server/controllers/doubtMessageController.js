@@ -1,8 +1,36 @@
+
 const mongoose = require("mongoose");
 const Doubt = require("../models/Doubt");
 const DoubtMessage = require("../models/DoubtMessage");
+const User = require("../models/User");
+const Batch = require("../models/Batch");
 const uploadToCloudinary = require("../utils/uploadToCloudinary");
 const { notify } = require("../services/notificationService");
+
+/* =====================================================
+   CHECK DOUBT STUDENT BATCH STATUS
+===================================================== */
+
+const isStudentBatchActive = async (studentId) => {
+  const student = await User.findById(studentId)
+    .select("batchId")
+    .lean();
+
+  if (!student || !student.batchId) {
+    return false;
+  }
+
+  const batch = await Batch.findById(student.batchId)
+    .select("status")
+    .lean();
+
+  return batch?.status === "ACTIVE";
+};
+
+/* =====================================================
+   CHECK DOUBT ACCESS
+===================================================== */
+
 const checkDoubtAccess = (doubt, user) => {
   if (user.role === "ADMIN") return true;
 
@@ -24,7 +52,10 @@ const checkDoubtAccess = (doubt, user) => {
   return false;
 };
 
-/* ================= GET CONVERSATION ================= */
+/* =====================================================
+   GET CONVERSATION
+   HISTORICAL MESSAGES REMAIN READABLE
+===================================================== */
 
 const getConversationMessages = async (req, res) => {
   try {
@@ -56,9 +87,9 @@ const getConversationMessages = async (req, res) => {
     const notificationReadThrough = new Date().toISOString();
 
     await doubt.populate(
-  "replies.senderId",
-  "name email role avatar"
-);
+      "replies.senderId",
+      "name email role avatar"
+    );
 
     const currentMessages = await DoubtMessage.find({
       doubtId: id,
@@ -67,34 +98,32 @@ const getConversationMessages = async (req, res) => {
       .sort({ createdAt: 1, _id: 1 })
       .lean();
 
-    const legacyMessages = (doubt.replies || []).map(
-      (reply) => {
-        const legacyAttachments = (
-          reply.attachments || []
-        ).filter((url) => {
-          if (typeof url !== "string") return false;
+    const legacyMessages = (doubt.replies || []).map((reply) => {
+      const legacyAttachments = (
+        reply.attachments || []
+      ).filter((url) => {
+        if (typeof url !== "string") return false;
 
-          try {
-            return ["http:", "https:"].includes(
-              new URL(url).protocol
-            );
-          } catch {
-            return false;
-          }
-        });
+        try {
+          return ["http:", "https:"].includes(
+            new URL(url).protocol
+          );
+        } catch {
+          return false;
+        }
+      });
 
-        return {
-          _id: `legacy:${reply._id}`,
-          doubtId: doubt._id,
-          senderId: reply.senderId || null,
-          senderRole: reply.senderId?.role || "",
-          message: reply.message || "",
-          attachment: null,
-          legacyAttachments,
-          createdAt: reply.createdAt || null,
-        };
-      }
-    );
+      return {
+        _id: `legacy:${reply._id}`,
+        doubtId: doubt._id,
+        senderId: reply.senderId || null,
+        senderRole: reply.senderId?.role || "",
+        message: reply.message || "",
+        attachment: null,
+        legacyAttachments,
+        createdAt: reply.createdAt || null,
+      };
+    });
 
     const messages = [
       ...legacyMessages,
@@ -126,7 +155,10 @@ const getConversationMessages = async (req, res) => {
   }
 };
 
-/* ================= SEND MESSAGE ================= */
+/* =====================================================
+   SEND MESSAGE
+   ACTIVE BATCH ONLY
+===================================================== */
 
 const sendMessage = async (req, res) => {
   try {
@@ -156,6 +188,20 @@ const sendMessage = async (req, res) => {
       });
     }
 
+    /* BLOCK MESSAGES FOR INACTIVE / COMPLETED BATCHES */
+
+    const isActiveBatch = await isStudentBatchActive(
+      doubt.studentId
+    );
+
+    if (!isActiveBatch) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Messaging is disabled for doubts belonging to completed or inactive batches.",
+      });
+    }
+
     if (doubt.status === "RESOLVED") {
       return res.status(400).json({
         success: false,
@@ -168,6 +214,7 @@ const sendMessage = async (req, res) => {
 
     if (!trimmedMessage && !req.file) {
       return res.status(400).json({
+        success: false,
         message: "Message or attachment is required",
       });
     }
@@ -177,15 +224,15 @@ const sendMessage = async (req, res) => {
     if (req.file) {
       const file = req.file;
 
-     let attachmentType = "file";
+      let attachmentType = "file";
 
-if (file.mimetype.startsWith("image/")) {
-  attachmentType = "image";
-} else if (file.mimetype.startsWith("video/")) {
-  attachmentType = "video";
-} else if (file.mimetype.startsWith("audio/")) {
-  attachmentType = "audio";
-}
+      if (file.mimetype.startsWith("image/")) {
+        attachmentType = "image";
+      } else if (file.mimetype.startsWith("video/")) {
+        attachmentType = "video";
+      } else if (file.mimetype.startsWith("audio/")) {
+        attachmentType = "audio";
+      }
 
       const uploadedFile = await uploadToCloudinary(
         file.buffer,
@@ -216,10 +263,10 @@ if (file.mimetype.startsWith("image/")) {
       await doubt.save();
     }
 
-        await newMessage.populate(
-  "senderId",
-  "name email role avatar"
-);
+    await newMessage.populate(
+      "senderId",
+      "name email role avatar"
+    );
 
     await notify("DOUBT_MESSAGE", {
       actor: req.user._id,
@@ -241,7 +288,11 @@ if (file.mimetype.startsWith("image/")) {
     });
   }
 };
-/* ================= DELETE MESSAGE ================= */
+
+/* =====================================================
+   DELETE MESSAGE
+   ACTIVE BATCH ONLY
+===================================================== */
 
 const deleteMessage = async (req, res) => {
   try {
@@ -266,7 +317,8 @@ const deleteMessage = async (req, res) => {
       });
     }
 
-    // Verify the user can access this conversation
+    /* VERIFY CONVERSATION ACCESS */
+
     if (!checkDoubtAccess(doubt, req.user)) {
       return res.status(403).json({
         success: false,
@@ -274,7 +326,22 @@ const deleteMessage = async (req, res) => {
       });
     }
 
-    // Find message belonging to this specific doubt
+    /* PRESERVE HISTORICAL MESSAGES */
+
+    const isActiveBatch = await isStudentBatchActive(
+      doubt.studentId
+    );
+
+    if (!isActiveBatch) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Messages cannot be deleted from completed or inactive batch conversations.",
+      });
+    }
+
+    /* FIND MESSAGE BELONGING TO THIS DOUBT */
+
     const message = await DoubtMessage.findOne({
       _id: messageId,
       doubtId: doubt._id,
@@ -287,8 +354,11 @@ const deleteMessage = async (req, res) => {
       });
     }
 
-    // Only the original sender can delete their message
-    if (message.senderId.toString() !== req.user._id.toString()) {
+    /* ONLY ORIGINAL SENDER CAN DELETE */
+
+    if (
+      message.senderId.toString() !== req.user._id.toString()
+    ) {
       return res.status(403).json({
         success: false,
         message: "You can only delete your own messages",
@@ -312,10 +382,14 @@ const deleteMessage = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to delete message",
-      
     });
   }
 };
+
+/* =====================================================
+   EXPORTS
+===================================================== */
+
 module.exports = {
   getConversationMessages,
   sendMessage,

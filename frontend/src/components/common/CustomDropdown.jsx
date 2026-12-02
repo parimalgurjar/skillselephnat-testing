@@ -1,7 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-
+import "./CustomDropdown.css";
 const CustomDropdown = ({
   value,
   onChange,

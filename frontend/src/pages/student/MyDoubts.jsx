@@ -634,7 +634,7 @@ const MyDoubts = () => {
 
       {doubts.length === 0 ? (
 
-        <div className="no-doubts">
+        <div className="my-doubts-empty">
 
           <div className="no-doubts-icon">
             <CircleHelp size={42} />
@@ -649,16 +649,21 @@ const MyDoubts = () => {
             and get help here.
           </p>
 
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-          >
-            <Plus size={17} />
+<button
+  type="button"
+  className="ask-first-doubt-button"
+  onClick={() => {
+    setError("");
+    setShowForm(true);
+  }}
+>
+  <Plus size={18} strokeWidth={2.5} />
+  <span>Ask Your First Doubt</span>
+</button>
 
-            Ask Your First Doubt
-          </button>
 
         </div>
+
 
       ) : (
 

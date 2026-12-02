@@ -1287,3 +1287,21 @@
     white-space: nowrap;
   }
 }
+.admin-students-batch-dropdown {
+  width: 100%;
+  max-width: 360px;
+  min-width: 200px;
+}
+
+.admin-students-batch-dropdown .custom-dropdown-trigger {
+  min-height: 42px;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .admin-students-batch-dropdown {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+}

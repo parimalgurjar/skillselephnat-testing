@@ -1,4 +1,3 @@
-
 const LeaveRequest = require("../models/LeaveRequest");
 const User = require("../models/User");
 const Batch = require("../models/Batch");
@@ -6,12 +5,9 @@ const Attendance = require("../models/Attendance");
 const Notification = require("../models/Notification");
 const uploadToCloudinary = require("../utils/uploadToCloudinary");
 const mongoose = require("mongoose");
+
 /* =====================================================
    DATE HELPERS
-
-   IMPORTANT:
-   Match attendanceController.js getDateRange().
-   Use server-local midnight for attendance dates.
 ===================================================== */
 
 const formatDateOnly = (date) => {
@@ -22,6 +18,8 @@ const formatDateOnly = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+// Parse YYYY-MM-DD as a local calendar date.
+// Avoids UTC conversion issues from new Date("YYYY-MM-DD").
 const parseDateOnly = (value) => {
   if (
     typeof value !== "string" ||
@@ -30,15 +28,16 @@ const parseDateOnly = (value) => {
     return null;
   }
 
-  const date = new Date(value);
+  const [year, month, day] = value.split("-").map(Number);
 
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
+  const date = new Date(year, month - 1, day);
   date.setHours(0, 0, 0, 0);
 
-  if (formatDateOnly(date) !== value) {
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
     return null;
   }
 
@@ -68,6 +67,20 @@ const getIndiaToday = () => {
 
 const getDateKey = (date) => {
   return formatDateOnly(new Date(date));
+};
+
+const getDayName = (date) => {
+  const days = [
+    "SUNDAY",
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+    "SATURDAY",
+  ];
+
+  return days[date.getDay()];
 };
 
 /* =====================================================
@@ -172,12 +185,6 @@ const notifyStudent = async (leave, status) => {
    STUDENT ONLY
 
    POST /api/leaves
-
-   FormData:
-   startDate
-   endDate
-   reason
-   proof (optional)
 ===================================================== */
 
 exports.createLeaveRequest = async (req, res) => {
@@ -193,7 +200,9 @@ exports.createLeaveRequest = async (req, res) => {
       });
     }
 
-    if (startDate < getIndiaToday()) {
+    const today = getIndiaToday();
+
+    if (!today || startDate < today) {
       return res.status(400).json({
         success: false,
         message: "Past dates cannot be requested for leave.",
@@ -279,8 +288,7 @@ exports.createLeaveRequest = async (req, res) => {
       attachment = {
         url: uploaded.secure_url || uploaded.url || "",
         publicId: uploaded.public_id || "",
-        originalName:
-          req.file.originalname || "Proof document",
+        originalName: req.file.originalname || "Proof document",
         mimeType: req.file.mimetype || "",
         size: req.file.size || 0,
       };
@@ -411,13 +419,7 @@ exports.getAllLeaveRequests = async (req, res) => {
 };
 
 /* =====================================================
-   REVIEW LEAVE REQUEST
-   ADMIN ONLY
-
-   APPROVED:
-   - Mark applicable class dates as LEAVE.
-   - Never overwrite PRESENT.
-   - Preserve existing markedBy and markedAt.
+   CANCEL STUDENT'S OWN PENDING REQUEST
 ===================================================== */
 
 exports.cancelMyLeaveRequest = async (req, res) => {
@@ -440,7 +442,9 @@ exports.cancelMyLeaveRequest = async (req, res) => {
       const existing = await LeaveRequest.findOne({
         _id: req.params.id,
         studentId: req.user._id,
-      }).select("status").lean();
+      })
+        .select("status")
+        .lean();
 
       if (!existing) {
         return res.status(404).json({
@@ -471,7 +475,6 @@ exports.cancelMyLeaveRequest = async (req, res) => {
       success: true,
       message: "Your pending leave request has been cancelled.",
     });
-
   } catch (error) {
     console.error("Cancel Leave Error:", error);
 
@@ -482,6 +485,18 @@ exports.cancelMyLeaveRequest = async (req, res) => {
   }
 };
 
+/* =====================================================
+   REVIEW LEAVE REQUEST
+   ADMIN ONLY
+
+   APPROVED:
+   - Only ACTIVE batch.
+   - Only configured class days.
+   - Saturday and Sunday are excluded.
+   - Never overwrite PRESENT.
+   - Preserve existing markedBy and markedAt.
+   - Preserve historical attendance.
+===================================================== */
 
 exports.reviewLeaveRequest = async (req, res) => {
   let session;
@@ -563,8 +578,9 @@ exports.reviewLeaveRequest = async (req, res) => {
         });
       }
 
+      // Completed/inactive batches cannot receive new leave attendance.
       const batch = await Batch.findById(leave.batchId)
-        .select("classDays batchTiming")
+        .select("classDays batchTiming status")
         .session(session)
         .lean();
 
@@ -577,7 +593,17 @@ exports.reviewLeaveRequest = async (req, res) => {
         });
       }
 
-      // Never assume every day is a class day.
+      if (batch.status !== "ACTIVE") {
+        await session.abortTransaction();
+
+        return res.status(409).json({
+          success: false,
+          message:
+            "Leave cannot be approved because the student's batch is no longer active.",
+        });
+      }
+
+      // Validate configured class days.
       const validDays = [
         "MONDAY",
         "TUESDAY",
@@ -589,32 +615,29 @@ exports.reviewLeaveRequest = async (req, res) => {
       ];
 
       const classDays = Array.isArray(batch.classDays)
-        ? [...new Set(
-            batch.classDays
-              .map((day) => String(day).trim().toUpperCase())
-              .filter((day) => validDays.includes(day))
-          )]
+        ? [
+            ...new Set(
+              batch.classDays
+                .map((day) => String(day).trim().toUpperCase())
+                .filter((day) => validDays.includes(day))
+            ),
+          ]
         : [];
 
-      if (classDays.length === 0) {
+      // Always exclude weekends, even if configured in batch.
+      const workingClassDays = classDays.filter(
+        (day) => day !== "SATURDAY" && day !== "SUNDAY"
+      );
+
+      if (workingClassDays.length === 0) {
         await session.abortTransaction();
 
         return res.status(409).json({
           success: false,
           message:
-            "This batch has no class days configured. Update batch class days before approving leave.",
+            "This batch has no weekday class days configured. Update batch class days before approving leave.",
         });
       }
-
-      const dayNames = [
-        "SUNDAY",
-        "MONDAY",
-        "TUESDAY",
-        "WEDNESDAY",
-        "THURSDAY",
-        "FRIDAY",
-        "SATURDAY",
-      ];
 
       const scheduledDates = [];
 
@@ -625,7 +648,9 @@ exports.reviewLeaveRequest = async (req, res) => {
       lastDate.setHours(0, 0, 0, 0);
 
       while (cursor <= lastDate) {
-        if (classDays.includes(dayNames[cursor.getDay()])) {
+        const dayName = getDayName(cursor);
+
+        if (workingClassDays.includes(dayName)) {
           scheduledDates.push(new Date(cursor));
         }
 
@@ -637,7 +662,8 @@ exports.reviewLeaveRequest = async (req, res) => {
 
         return res.status(409).json({
           success: false,
-          message: "No class days found in the selected leave period.",
+          message:
+            "No weekday class dates found in the selected leave period.",
         });
       }
 
@@ -673,9 +699,9 @@ exports.reviewLeaveRequest = async (req, res) => {
       const operations = [];
 
       for (const attendanceDate of scheduledDates) {
-        const existing = existingByDate.get(
-          getDateKey(attendanceDate)
-        );
+        const dateKey = getDateKey(attendanceDate);
+
+        const existing = existingByDate.get(dateKey);
 
         // Never overwrite PRESENT.
         if (existing?.status === "PRESENT") {
@@ -683,6 +709,7 @@ exports.reviewLeaveRequest = async (req, res) => {
         }
 
         if (existing) {
+          // Preserve markedBy and markedAt.
           if (existing.status !== "LEAVE") {
             operations.push({
               updateOne: {
@@ -699,6 +726,7 @@ exports.reviewLeaveRequest = async (req, res) => {
             });
           }
         } else {
+          // Create LEAVE only when no attendance exists.
           operations.push({
             updateOne: {
               filter: {
@@ -784,11 +812,10 @@ exports.reviewLeaveRequest = async (req, res) => {
       success: true,
       message:
         status === "APPROVED"
-          ? "Leave approved and applicable class dates marked as LEAVE."
+          ? "Leave approved and applicable weekday class dates marked as LEAVE."
           : "Leave request rejected.",
       leave: populatedLeave,
     });
-
   } catch (error) {
     if (session?.inTransaction()) {
       await session.abortTransaction();
@@ -808,7 +835,6 @@ exports.reviewLeaveRequest = async (req, res) => {
         ? "MongoDB transactions require an Atlas replica set or sharded cluster. No changes were committed."
         : "Unable to update leave request.",
     });
-
   } finally {
     if (session) {
       await session.endSession();
@@ -851,6 +877,7 @@ exports.deleteLeaveRequest = async (req, res) => {
       },
     });
 
+    // Do not delete attendance records.
     await LeaveRequest.deleteOne({
       _id: leave._id,
     });

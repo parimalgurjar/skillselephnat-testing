@@ -16,7 +16,7 @@ import {
   Users,
   Trash2,
 } from "lucide-react";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 import api from "../../services/api";
 import AlertModal from "../../components/common/AlertModal";
 import "./AdminTasks.css";
@@ -789,32 +789,17 @@ const handleDeleteTask = async (task) => {
 
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(
-                  e.target.value
-                )
-              }
-            >
-
-              <option value="All">
-                All Status
-              </option>
-
-              <option value="Pending">
-                Pending
-              </option>
-
-              <option value="In Progress">
-                In Progress
-              </option>
-
-              <option value="Completed">
-                Completed
-              </option>
-
-            </select>
+           <CustomDropdown
+  value={statusFilter}
+  onChange={setStatusFilter}
+  options={[
+    { value: "All", label: "All Status" },
+    { value: "Pending", label: "Pending" },
+    { value: "In Progress", label: "In Progress" },
+    { value: "Completed", label: "Completed" },
+  ]}
+  className="admin-task-status-dropdown"
+/>
 
           </div>
 

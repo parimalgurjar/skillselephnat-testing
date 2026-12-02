@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useRef } from "react";
 import {
   CalendarDays,
@@ -11,7 +10,7 @@ import {
   Clock,
   Eye,
   ChevronDown,
-  Check
+  Check,
 } from "lucide-react";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
 import api from "../../services/api";
@@ -28,13 +27,16 @@ const DEFAULT_ATTENDANCE_META = {
   canEdit: true,
 };
 
+// Only ACTIVE batches can use attendance.
+const isActiveBatch = (batch) =>
+  String(batch?.status || "").toUpperCase() === "ACTIVE";
+
 // FORMAT STUDENT
 const formatStudent = (student) => {
   const attendanceStatus = student.attendanceStatus;
 
   const isApprovedLeave = Boolean(
-    student.isApprovedLeave ||
-    attendanceStatus === "LEAVE"
+    student.isApprovedLeave || attendanceStatus === "LEAVE"
   );
 
   return {
@@ -48,14 +50,12 @@ const formatStudent = (student) => {
           .slice(0, 2)
           .toUpperCase()
       : "ST",
-
     status:
       attendanceStatus === "ABSENT"
         ? "Absent"
         : attendanceStatus === "LEAVE"
           ? "Leave"
           : "Present",
-
     alreadyMarked: Boolean(attendanceStatus),
     isApprovedLeave,
   };
@@ -65,14 +65,14 @@ const TeacherAttendance = () => {
   const [batches, setBatches] = useState([]);
   const [selectedBatchId, setSelectedBatchId] = useState("");
   const [batchDropdownOpen, setBatchDropdownOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(() => {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
 
-  return `${year}-${month}-${day}`;
-});
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  });
 
   const [students, setStudents] = useState([]);
   const [attendanceMeta, setAttendanceMeta] = useState(
@@ -115,12 +115,17 @@ const TeacherAttendance = () => {
     });
   };
 
- const getBatchLabel = (batch) => {
-  if (!batch) return "Unnamed Batch";
-  return getCommonBatchLabel(batch);
-};
+  const getBatchLabel = (batch) => {
+    if (!batch) return "Unnamed Batch";
+    return getCommonBatchLabel(batch);
+  };
 
-  // LOAD BATCHES
+  // Selected batch
+  const selectedBatch = batches.find(
+    (batch) => String(batch._id) === String(selectedBatchId)
+  );
+
+  // LOAD ACTIVE BATCHES
   useEffect(() => {
     let active = true;
 
@@ -130,20 +135,26 @@ const TeacherAttendance = () => {
         setError("");
 
         const response = await api.get("/attendance/my-batches");
-        const fetchedBatches = response.data?.batches || [];
+
+        const fetchedBatches = (
+          response.data?.batches || []
+        ).filter(isActiveBatch);
 
         if (!active) return;
 
         setBatches(fetchedBatches);
 
         if (fetchedBatches.length > 0) {
-          setSelectedBatchId(fetchedBatches[0]._id);
+          setSelectedBatchId(String(fetchedBatches[0]._id));
+        } else {
+          setSelectedBatchId("");
+          setStudents([]);
+          setError("No active batches available for attendance.");
         }
       } catch (error) {
         if (!active) return;
 
         console.error("Load Batches Error:", error);
-
         setError(
           error.response?.data?.message || "Unable to load batches"
         );
@@ -161,10 +172,25 @@ const TeacherAttendance = () => {
 
   // LOAD STUDENTS
   useEffect(() => {
-    if (!selectedBatchId || !selectedDate) {
+    const currentBatch = batches.find(
+      (batch) => String(batch._id) === String(selectedBatchId)
+    );
+
+    if (
+      !selectedBatchId ||
+      !selectedDate ||
+      !isActiveBatch(currentBatch)
+    ) {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+
       setStudents([]);
+      setAttendanceMeta(DEFAULT_ATTENDANCE_META);
       setHasUnsavedChanges(false);
       setAutoSaveStatus("idle");
+      setStudentsLoading(false);
       return;
     }
 
@@ -197,17 +223,14 @@ const TeacherAttendance = () => {
         );
 
         const fetchedStudents = response.data?.students || [];
-
         setStudents(fetchedStudents.map(formatStudent));
       } catch (error) {
         if (!active) return;
 
         console.error("Load Students Error:", error);
-
         setError(
           error.response?.data?.message || "Unable to load students"
         );
-
         setStudents([]);
       } finally {
         if (active) setStudentsLoading(false);
@@ -219,11 +242,17 @@ const TeacherAttendance = () => {
     return () => {
       active = false;
     };
-  }, [selectedBatchId, selectedDate]);
+  }, [batches, selectedBatchId, selectedDate]);
 
   // UPDATE ATTENDANCE
   const updateAttendance = (id, status) => {
-    if (!attendanceMeta.canEdit || savingRef.current) return;
+    if (
+      !isActiveBatch(selectedBatch) ||
+      !attendanceMeta.canEdit ||
+      savingRef.current
+    ) {
+      return;
+    }
 
     const currentStudent = students.find(
       (student) => student.id === id
@@ -254,12 +283,17 @@ const TeacherAttendance = () => {
   // MARK ALL PRESENT
   // Approved Leave students remain on Leave.
   const markAllPresent = () => {
-    if (!attendanceMeta.canEdit || savingRef.current) return;
+    if (
+      !isActiveBatch(selectedBatch) ||
+      !attendanceMeta.canEdit ||
+      savingRef.current
+    ) {
+      return;
+    }
 
     const hasChanges = students.some(
       (student) =>
-        !student.isApprovedLeave &&
-        student.status !== "Present"
+        !student.isApprovedLeave && student.status !== "Present"
     );
 
     if (!hasChanges) return;
@@ -267,9 +301,7 @@ const TeacherAttendance = () => {
     setStudents((previousStudents) =>
       previousStudents.map((student) => ({
         ...student,
-        status: student.isApprovedLeave
-          ? "Leave"
-          : "Present",
+        status: student.isApprovedLeave ? "Leave" : "Present",
       }))
     );
 
@@ -282,6 +314,24 @@ const TeacherAttendance = () => {
   // SAVE ATTENDANCE
   const saveAttendance = async ({ silent = false } = {}) => {
     if (savingRef.current) return;
+
+    const batchToSave = batches.find(
+      (batch) => String(batch._id) === String(selectedBatchId)
+    );
+
+    // Final frontend protection before API request.
+    if (!isActiveBatch(batchToSave)) {
+      if (!silent) {
+        setError(
+          "Completed or inactive batches cannot be marked for attendance."
+        );
+      }
+
+      setStudents([]);
+      setHasUnsavedChanges(false);
+      setAutoSaveStatus("idle");
+      return;
+    }
 
     if (!attendanceMeta.canEdit) {
       if (!silent) {
@@ -377,7 +427,6 @@ const TeacherAttendance = () => {
       if (selectionIsSame) {
         setAutoSaveStatus("error");
         setHasUnsavedChanges(true);
-
         setError(
           error.response?.data?.message ||
             "Unable to save attendance. Please try again."
@@ -395,6 +444,7 @@ const TeacherAttendance = () => {
       !hasUnsavedChanges ||
       autoSaveStatus === "error" ||
       !attendanceMeta.canEdit ||
+      !isActiveBatch(selectedBatch) ||
       studentsLoading ||
       students.length === 0 ||
       saving
@@ -423,6 +473,7 @@ const TeacherAttendance = () => {
     attendanceMeta.canEdit,
     studentsLoading,
     saving,
+    selectedBatch,
   ]);
 
   // COUNTS
@@ -439,17 +490,16 @@ const TeacherAttendance = () => {
   ).length;
 
   // ATTENDANCE PERCENTAGE
+  // Leave is counted as absent for percentage calculation.
+  const attendanceEligibleCount =
+    presentCount + absentCount + leaveCount;
 
-// Leave is counted as absent for percentage calculation.
-const attendanceEligibleCount =
-  presentCount + absentCount + leaveCount;
-
-const attendanceRate =
-  attendanceEligibleCount > 0
-    ? Math.round(
-        (presentCount / attendanceEligibleCount) * 100
-      )
-    : 0;
+  const attendanceRate =
+    attendanceEligibleCount > 0
+      ? Math.round(
+          (presentCount / attendanceEligibleCount) * 100
+        )
+      : 0;
 
   // SEARCH + STAT FILTER
   const filteredStudents = students.filter((student) => {
@@ -469,18 +519,14 @@ const attendanceRate =
     } else if (activeStatFilter === "LEAVE") {
       matchesStatus = student.status === "Leave";
     } else if (activeStatFilter === "RATE") {
-  matchesStatus =
-    student.status === "Present" ||
-    student.status === "Absent" ||
-    student.status === "Leave";
-}
+      matchesStatus =
+        student.status === "Present" ||
+        student.status === "Absent" ||
+        student.status === "Leave";
+    }
 
     return matchesSearch && matchesStatus;
   });
-
-  const selectedBatch = batches.find(
-    (batch) => batch._id === selectedBatchId
-  );
 
   // ATTENDANCE STATUS MESSAGE
   const getAttendanceMessage = () => {
@@ -495,8 +541,6 @@ const attendanceRate =
         }.`,
       };
     }
-
-   
 
     return {
       type: "editable",
@@ -537,6 +581,7 @@ const attendanceRate =
           className="mark-all-present-btn"
           onClick={markAllPresent}
           disabled={
+            !isActiveBatch(selectedBatch) ||
             students.length === 0 ||
             studentsLoading ||
             saving ||
@@ -618,82 +663,82 @@ const attendanceRate =
           </label>
 
           <div className="attendance-custom-batch">
-  <button
-    type="button"
-    className={`attendance-custom-batch-trigger ${
-      batchDropdownOpen ? "active" : ""
-    }`}
-    onClick={() => setBatchDropdownOpen((prev) => !prev)}
-    disabled={saving || batches.length === 0}
-  >
-    <span className="attendance-custom-batch-info">
-      <strong>
-        {getBatchLabel(selectedBatch)}
-      </strong>
-      <small>
-        {selectedBatch
-          ? "Currently selected batch"
-          : "Select a batch"}
-      </small>
-    </span>
-
-    <ChevronDown
-      size={18}
-      className={batchDropdownOpen ? "rotated" : ""}
-    />
-  </button>
-
-  {batchDropdownOpen && (
-    <>
-      <div
-        className="attendance-custom-batch-backdrop"
-        onClick={() => setBatchDropdownOpen(false)}
-      />
-
-      <div className="attendance-custom-batch-menu">
-        {batches.map((batch) => {
-          const isSelected =
-            String(batch._id) === String(selectedBatchId);
-
-          return (
             <button
               type="button"
-              key={batch._id}
-              className={`attendance-custom-batch-option ${
-                isSelected ? "selected" : ""
+              className={`attendance-custom-batch-trigger ${
+                batchDropdownOpen ? "active" : ""
               }`}
-              onClick={() => {
-                if (hasUnsavedChanges) {
-                  saveAttendance({ silent: true });
-                }
-
-                setSelectedBatchId(batch._id);
-                setActiveStatFilter("TOTAL");
-                setBatchDropdownOpen(false);
-              }}
-              disabled={saving}
+              onClick={() => setBatchDropdownOpen((prev) => !prev)}
+              disabled={saving || batches.length === 0}
             >
-              <span className="attendance-custom-batch-icon">
-                <Users size={17} />
+              <span className="attendance-custom-batch-info">
+                <strong>{getBatchLabel(selectedBatch)}</strong>
+                <small>
+                  {selectedBatch
+                    ? "Currently selected batch"
+                    : "Select a batch"}
+                </small>
               </span>
 
-           <span className="attendance-custom-batch-text">
-  <strong>{getBatchLabel(batch)}</strong>
-</span>
-
-              {isSelected && (
-                <Check
-                  size={18}
-                  className="attendance-custom-batch-check"
-                />
-              )}
+              <ChevronDown
+                size={18}
+                className={batchDropdownOpen ? "rotated" : ""}
+              />
             </button>
-          );
-        })}
-      </div>
-    </>
-  )}
-</div>
+
+            {batchDropdownOpen && (
+              <>
+                <div
+                  className="attendance-custom-batch-backdrop"
+                  onClick={() => setBatchDropdownOpen(false)}
+                />
+
+                <div className="attendance-custom-batch-menu">
+                  {batches.map((batch) => {
+                    const isSelected =
+                      String(batch._id) === String(selectedBatchId);
+
+                    return (
+                      <button
+                        type="button"
+                        key={batch._id}
+                        className={`attendance-custom-batch-option ${
+                          isSelected ? "selected" : ""
+                        }`}
+                        onClick={() => {
+                          if (!isActiveBatch(batch)) return;
+
+                          if (hasUnsavedChanges) {
+                            saveAttendance({ silent: true });
+                          }
+
+                          setSelectedBatchId(String(batch._id));
+                          setActiveStatFilter("TOTAL");
+                          setBatchDropdownOpen(false);
+                        }}
+                        disabled={saving}
+                      >
+                        <span className="attendance-custom-batch-icon">
+                          <Users size={17} />
+                        </span>
+
+                        <span className="attendance-custom-batch-text">
+                          <strong>{getBatchLabel(batch)}</strong>
+                        </span>
+
+                        {isSelected && (
+                          <Check
+                            size={18}
+                            className="attendance-custom-batch-check"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="attendance-control-group">
@@ -892,6 +937,7 @@ const attendanceRate =
                             updateAttendance(student.id, "Present")
                           }
                           disabled={
+                            !isActiveBatch(selectedBatch) ||
                             saving ||
                             !attendanceMeta.canEdit ||
                             student.isApprovedLeave
@@ -917,6 +963,7 @@ const attendanceRate =
                             updateAttendance(student.id, "Absent")
                           }
                           disabled={
+                            !isActiveBatch(selectedBatch) ||
                             saving ||
                             !attendanceMeta.canEdit ||
                             student.isApprovedLeave
@@ -993,6 +1040,7 @@ const attendanceRate =
             className="save-attendance-btn"
             onClick={() => saveAttendance()}
             disabled={
+              !isActiveBatch(selectedBatch) ||
               students.length === 0 ||
               saving ||
               studentsLoading ||
@@ -1009,8 +1057,7 @@ const attendanceRate =
               ? "Saving..."
               : attendanceMeta.isLocked
                 ? "Attendance Locked"
-                : attendanceMeta.isMarked &&
-                    !attendanceMeta.isOwner
+                : attendanceMeta.isMarked && !attendanceMeta.isOwner
                   ? "View Only"
                   : attendanceMeta.isMarked
                     ? "Update Attendance"

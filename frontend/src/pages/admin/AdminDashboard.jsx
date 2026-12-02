@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import {
@@ -26,9 +27,8 @@ import api from "../../services/api";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
 
 import "./AdminDashboard.css";
-import {
-  NOTIFICATION_REFRESH,
-} from "../../services/notificationEvents";
+import { NOTIFICATION_REFRESH } from "../../services/notificationEvents";
+
 const AdminDashboard = () => {
   /* =====================================================
      STATE
@@ -38,19 +38,20 @@ const AdminDashboard = () => {
   const [teachers, setTeachers] = useState([]);
   const [batches, setBatches] = useState([]);
   const [pendingUsers, setPendingUsers] = useState([]);
+
   const [alert, setAlert] = useState({
-  isOpen: false,
-  type: "info",
-  title: "",
-  message: "",
-});
-const [rejectModal, setRejectModal] = useState({
-  isOpen: false,
-  userId: null,
-});
+    isOpen: false,
+    type: "info",
+    title: "",
+    message: "",
+  });
+
+  const [rejectModal, setRejectModal] = useState({
+    isOpen: false,
+    userId: null,
+  });
 
   const [loading, setLoading] = useState(true);
-
   const [actionLoading, setActionLoading] = useState(null);
 
   /* =====================================================
@@ -58,29 +59,25 @@ const [rejectModal, setRejectModal] = useState({
   ===================================================== */
 
   const fetchDashboardData = async () => {
-  try {
-    setLoading(true);
-
-    // Resolve old approved/rejected signup notifications
     try {
-      await api.patch(
-        "/notifications/resolve-signups"
-      );
+      setLoading(true);
 
-      // Refresh bell icon and sidebar badges
-      window.dispatchEvent(
-        new Event(NOTIFICATION_REFRESH)
-      );
-    } catch (notificationError) {
-      console.error(
-        "Notification Sync Error:",
-        notificationError.response?.data ||
-          notificationError.message
-      );
-    }
+      // Resolve old approved/rejected signup notifications
+      try {
+        await api.patch("/notifications/resolve-signups");
 
-    const [
-      studentsResponse,
+        // Refresh bell icon and sidebar badges
+        window.dispatchEvent(new Event(NOTIFICATION_REFRESH));
+      } catch (notificationError) {
+        console.error(
+          "Notification Sync Error:",
+          notificationError.response?.data ||
+            notificationError.message
+        );
+      }
+
+      const [
+        studentsResponse,
         teachersResponse,
         batchesResponse,
         pendingResponse,
@@ -142,13 +139,11 @@ const [rejectModal, setRejectModal] = useState({
       await fetchDashboardData();
     } catch (error) {
       setAlert({
-  isOpen: true,
-  type: "error",
-  title: "Approval Failed",
-  message:
-    error.message ||
-    "Failed to approve user",
-});
+        isOpen: true,
+        type: "error",
+        title: "Approval Failed",
+        message: error.message || "Failed to approve user",
+      });
     } finally {
       setActionLoading(null);
     }
@@ -158,49 +153,68 @@ const [rejectModal, setRejectModal] = useState({
      REJECT USER
   ===================================================== */
 
-const handleReject = (userId) => {
-  setRejectModal({
-    isOpen: true,
-    userId,
-  });
-};
-
-const confirmReject = async () => {
-  const userId = rejectModal.userId;
-
-  if (!userId) return;
-
-  try {
-    setActionLoading(userId);
-
-    await rejectUser(userId);
-
-    await fetchDashboardData();
-
+  const handleReject = (userId) => {
     setRejectModal({
-      isOpen: false,
-      userId: null,
-    });
-  } catch (error) {
-    setAlert({
       isOpen: true,
-      type: "error",
-      title: "Rejection Failed",
-      message:
-        error.message ||
-        "Failed to reject user",
+      userId,
     });
-  } finally {
-    setActionLoading(null);
-  }
-};
+  };
+
+  const confirmReject = async () => {
+    const userId = rejectModal.userId;
+
+    if (!userId) return;
+
+    try {
+      setActionLoading(userId);
+
+      await rejectUser(userId);
+
+      await fetchDashboardData();
+
+      setRejectModal({
+        isOpen: false,
+        userId: null,
+      });
+    } catch (error) {
+      setAlert({
+        isOpen: true,
+        type: "error",
+        title: "Rejection Failed",
+        message: error.message || "Failed to reject user",
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
   /* =====================================================
      CALCULATIONS
   ===================================================== */
 
-  // All students across all batches
-  const totalStudents = students.length;
+const completedBatchIds = new Set(
+  batches
+    .filter(
+      (batch) =>
+        String(batch.status || "").toUpperCase() === "COMPLETED"
+    )
+    .map((batch) => String(batch._id))
+);
+
+const totalStudents = students.filter((student) => {
+  const batchId = student.batchId?._id || student.batchId;
+
+  // Exclude inactive students.
+  if (student.isActive !== true) return false;
+
+  // Exclude students without an assigned batch.
+  if (!batchId) return false;
+
+  // Exclude completed batch students.
+  if (completedBatchIds.has(String(batchId))) return false;
+
+  return true;
+}).length;
 
   // All registered teachers
   const totalTeachers = teachers.length;
@@ -244,7 +258,6 @@ const confirmReject = async () => {
 
   return (
     <div className="admin-dashboard">
-
       {/* ================= HEADER ================= */}
 
       <div className="admin-dashboard-heading">
@@ -260,7 +273,6 @@ const confirmReject = async () => {
       {/* ================= STATS ================= */}
 
       <div className="admin-dashboard-stats">
-
         {stats.map((stat) => {
           const Icon = stat.icon;
 
@@ -271,17 +283,13 @@ const confirmReject = async () => {
               className="admin-stat-link"
             >
               <Card>
-
                 <div className="admin-stat-card">
-
                   <div className="admin-stat-top">
-
                     <div className="admin-stat-icon">
                       <Icon size={21} />
                     </div>
 
                     <ArrowUpRight size={17} />
-
                   </div>
 
                   <div className="admin-stat-value">
@@ -291,14 +299,11 @@ const confirmReject = async () => {
                   <div className="admin-stat-title">
                     {stat.title}
                   </div>
-
                 </div>
-
               </Card>
             </Link>
           );
         })}
-
       </div>
 
       {/* ================= PENDING APPROVALS ================= */}
@@ -307,155 +312,107 @@ const confirmReject = async () => {
         title="Pending Approvals"
         subtitle="Review and approve new student and teacher registrations"
       >
-
         <div className="pending-approvals">
-
           {loading ? (
-
             <p className="dashboard-empty-text">
               Loading pending registrations...
             </p>
-
           ) : pendingUsers.length === 0 ? (
-
             <p className="dashboard-empty-text">
               No pending registrations found.
             </p>
-
           ) : (
-
             pendingUsers.map((user) => (
-
               <div
                 className="pending-user-card"
                 key={user._id}
               >
-
                 <div className="pending-user-info">
-
-                 <ProfileAvatar
-  user={user}
-  size={46}
-  className="pending-user-avatar"
-/>
+                  <ProfileAvatar
+                    user={user}
+                    size={46}
+                    className="pending-user-avatar"
+                  />
 
                   <div>
-
                     <h4>{user.name}</h4>
 
                     <p>{user.email}</p>
 
                     <span>
-
-                   {user.role === "STUDENT"
-  ? `Student • ${
-      user.batch && typeof user.batch === "object"
-        ? getBatchLabel(user.batch)
-        : user.batchTiming
-          ? getBatchLabel({
-              name: user.batchName || "",
-              batchTiming: user.batchTiming,
-            })
-          : "No batch selected"
-    }`
-  : `Teacher • ${
-      user.specializations?.length
-        ? user.specializations.join(", ")
-        : "No specializations"
-    }`}
-
+                      {user.role === "STUDENT"
+                        ? `Student • ${
+                            user.batch && typeof user.batch === "object"
+                              ? getBatchLabel(user.batch)
+                              : user.batchTiming
+                                ? getBatchLabel({
+                                    name: user.batchName || "",
+                                    batchTiming: user.batchTiming,
+                                  })
+                                : "No batch selected"
+                          }`
+                        : `Teacher • ${
+                            user.specializations?.length
+                              ? user.specializations.join(", ")
+                              : "No specializations"
+                          }`}
                     </span>
-
                   </div>
-
                 </div>
 
                 <div className="pending-user-actions">
-
                   <button
                     type="button"
                     className="approve-user-btn"
-                    onClick={() =>
-                      handleApprove(user._id)
-                    }
-                    disabled={
-                      actionLoading === user._id
-                    }
+                    onClick={() => handleApprove(user._id)}
+                    disabled={actionLoading === user._id}
                   >
-
                     <UserCheck size={16} />
 
                     {actionLoading === user._id
                       ? "Processing..."
                       : "Approve"}
-
                   </button>
 
                   <button
                     type="button"
                     className="reject-user-btn"
-                    onClick={() =>
-                      handleReject(user._id)
-                    }
-                    disabled={
-                      actionLoading === user._id
-                    }
+                    onClick={() => handleReject(user._id)}
+                    disabled={actionLoading === user._id}
                   >
-
                     <UserX size={16} />
-
                     Reject
-
                   </button>
-
                 </div>
-
               </div>
-
             ))
           )}
-
         </div>
-
       </Card>
 
       {/* ================= QUICK ACTIONS ================= */}
 
       <div className="admin-dashboard-grid">
-
         <Card
           title="Quick Actions"
           subtitle="Common administrative actions"
         >
-
           <div className="admin-quick-actions">
-
             <Link to="/admin/students">
               <GraduationCap size={19} />
-
-              <span>
-                Manage Students
-              </span>
+              <span>Manage Students</span>
             </Link>
 
             <Link to="/admin/educators">
               <UserRoundCog size={19} />
-
-              <span>
-                Manage Teachers
-              </span>
+              <span>Manage Teachers</span>
             </Link>
 
             <Link to="/admin/batches">
               <Layers3 size={19} />
-
-              <span>
-                Manage Batches
-              </span>
+              <span>Manage Batches</span>
             </Link>
-
           </div>
-
         </Card>
 
         {/* ================= PORTAL OVERVIEW ================= */}
@@ -464,16 +421,12 @@ const confirmReject = async () => {
           title="Portal Overview"
           subtitle="Current system status"
         >
-
           <div className="admin-overview">
-
             <div>
               <span>Students</span>
 
               <strong>
-                {loading
-                  ? "..."
-                  : totalStudents}
+                {loading ? "..." : totalStudents}
               </strong>
             </div>
 
@@ -481,9 +434,7 @@ const confirmReject = async () => {
               <span>Teachers</span>
 
               <strong>
-                {loading
-                  ? "..."
-                  : totalTeachers}
+                {loading ? "..." : totalTeachers}
               </strong>
             </div>
 
@@ -491,9 +442,7 @@ const confirmReject = async () => {
               <span>Batches</span>
 
               <strong>
-                {loading
-                  ? "..."
-                  : totalBatches}
+                {loading ? "..." : totalBatches}
               </strong>
             </div>
 
@@ -501,44 +450,41 @@ const confirmReject = async () => {
               <span>Pending</span>
 
               <strong>
-                {loading
-                  ? "..."
-                  : pendingApprovals}
+                {loading ? "..." : pendingApprovals}
               </strong>
             </div>
-
           </div>
-
         </Card>
-
       </div>
+
       <ConfirmModal
-  isOpen={rejectModal.isOpen}
-  onClose={() =>
-    setRejectModal({
-      isOpen: false,
-      userId: null,
-    })
-  }
-  onConfirm={confirmReject}
-  title="Reject Registration"
-  message="Are you sure you want to reject this registration?"
-  confirmText="Reject"
-  cancelText="Cancel"
-  loading={actionLoading === rejectModal.userId}
-/>
-<AlertModal
-  isOpen={alert.isOpen}
-  onClose={() =>
-    setAlert((previous) => ({
-      ...previous,
-      isOpen: false,
-    }))
-  }
-  type={alert.type}
-  title={alert.title}
-  message={alert.message}
-/>
+        isOpen={rejectModal.isOpen}
+        onClose={() =>
+          setRejectModal({
+            isOpen: false,
+            userId: null,
+          })
+        }
+        onConfirm={confirmReject}
+        title="Reject Registration"
+        message="Are you sure you want to reject this registration?"
+        confirmText="Reject"
+        cancelText="Cancel"
+        loading={actionLoading === rejectModal.userId}
+      />
+
+      <AlertModal
+        isOpen={alert.isOpen}
+        onClose={() =>
+          setAlert((previous) => ({
+            ...previous,
+            isOpen: false,
+          }))
+        }
+        type={alert.type}
+        title={alert.title}
+        message={alert.message}
+      />
     </div>
   );
 };
