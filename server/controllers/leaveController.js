@@ -276,13 +276,15 @@ exports.createLeaveRequest = async (req, res) => {
     };
 
     if (req.file) {
-     const isImage = req.file.mimetype.startsWith("image/");
+    const isImage = req.file.mimetype.startsWith("image/");
+const isPdf = req.file.mimetype === "application/pdf";
 
 const uploaded = await uploadToCloudinary(
   req.file.buffer,
   {
     folder: "skillselephant/leaves",
-    resource_type: isImage ? "image" : "raw",
+    resource_type:
+      isImage || isPdf ? "image" : "raw",
     public_id: `leave-${student._id}-${Date.now()}`,
   }
 );
