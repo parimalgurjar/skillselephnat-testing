@@ -3,6 +3,7 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = require("express-rate-limit");
 dotenv.config();
 
 const videoTutorialRoutes = require("./routes/videoTutorialRoutes");
@@ -33,16 +34,56 @@ const registerLimiter = rateLimit({
 
 // Login - shared network par students ko unnecessarily
 // block na karne ke liye broad IP limit
-const loginLimiter = rateLimit({
+
+/* ================= LOGIN RATE LIMITERS ================= */
+
+// 1. IP-based protection
+// Maximum 100 failed attempts per IP in 15 minutes.
+const loginIpLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 1000,
+  limit: 100,
   standardHeaders: true,
   legacyHeaders: false,
+  skipSuccessfulRequests: true,
+
   message: {
     success: false,
-    message: "Too many requests. Please try again later.",
+    message:
+      "Too many failed login attempts from this network. Please try again after 15 minutes.",
   },
 });
+
+// 2. Account-based protection
+// Maximum 5 failed attempts per email in 15 minutes.
+const loginAccountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+
+  keyGenerator: (req) => {
+    const email = req.body?.email;
+
+    if (
+      typeof email === "string" &&
+      email.trim().length > 0 &&
+      email.trim().length <= 254
+    ) {
+      return `account:${email.toLowerCase().trim()}`;
+    }
+
+    // Safe IPv4/IPv6 fallback
+    return ipKeyGenerator(req.ip);
+  },
+
+  message: {
+    success: false,
+    message:
+      "Too many failed login attempts for this account. Please try again after 15 minutes.",
+  },
+});
+
 // Forgot Password OTP Request Limit
 const forgotPasswordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -130,7 +171,11 @@ app.use(
 
 /* ================= RATE LIMIT APPLICATION ================= */
 
-app.use("/api/auth/login", loginLimiter);
+app.use(
+  "/api/auth/login",
+  loginIpLimiter,
+  loginAccountLimiter
+);
 app.use("/api/auth/register", registerLimiter);
 app.use("/api/auth/admin-setup", adminSetupLimiter);
 

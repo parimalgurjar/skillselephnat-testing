@@ -192,6 +192,7 @@ studentId: {
       type: Boolean,
       default: false,
     },
+    
 
     canManageFees: {
       type: Boolean,

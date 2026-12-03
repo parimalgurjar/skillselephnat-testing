@@ -468,39 +468,61 @@ const TeacherFees = () => {
         <span>{summary.total} students</span>
       </div>
 
-      <div className="teacher-fees-stats">
-        <article>
-          <div className="teacher-fees-stat-icon blue">
-            <Users size={19} />
-          </div>
-          <span>Students in Batch</span>
-          <strong>{summary.total}</strong>
-        </article>
+   
+<div className="teacher-fees-stats">
+  <button
+    type="button"
+    className={`teacher-fees-stat-card ${selectedStatus === "all" ? "active" : ""}`}
+    onClick={() => setSelectedStatus("all")}
+    aria-pressed={selectedStatus === "all"}
+  >
+    <div className="teacher-fees-stat-icon blue">
+      <Users size={19} />
+    </div>
+    <span>Students in Batch</span>
+    <strong>{summary.total}</strong>
+  </button>
 
-        <article>
-          <div className="teacher-fees-stat-icon orange">
-            <Clock size={19} />
-          </div>
-          <span>Pending Fees</span>
-          <strong>{summary.pending}</strong>
-        </article>
+  <button
+    type="button"
+    className={`teacher-fees-stat-card ${selectedStatus === "pending" ? "active" : ""}`}
+    onClick={() => setSelectedStatus("pending")}
+    aria-pressed={selectedStatus === "pending"}
+  >
+    <div className="teacher-fees-stat-icon orange">
+      <Clock size={19} />
+    </div>
+    <span>Pending Fees</span>
+    <strong>{summary.pending}</strong>
+  </button>
 
-        <article>
-          <div className="teacher-fees-stat-icon green">
-            <CheckCircle2 size={19} />
-          </div>
-          <span>Completed Fees</span>
-          <strong>{summary.completed}</strong>
-        </article>
+  <button
+    type="button"
+    className={`teacher-fees-stat-card ${selectedStatus === "completed" ? "active" : ""}`}
+    onClick={() => setSelectedStatus("completed")}
+    aria-pressed={selectedStatus === "completed"}
+  >
+    <div className="teacher-fees-stat-icon green">
+      <CheckCircle2 size={19} />
+    </div>
+    <span>Completed Fees</span>
+    <strong>{summary.completed}</strong>
+  </button>
 
-        <article>
-          <div className="teacher-fees-stat-icon gray">
-            <Wallet size={19} />
-          </div>
-          <span>Fees Not Set</span>
-          <strong>{summary.notSet}</strong>
-        </article>
-      </div>
+  <button
+    type="button"
+    className={`teacher-fees-stat-card ${selectedStatus === "notset" ? "active" : ""}`}
+    onClick={() => setSelectedStatus("notset")}
+    aria-pressed={selectedStatus === "notset"}
+  >
+    <div className="teacher-fees-stat-icon gray">
+      <Wallet size={19} />
+    </div>
+    <span>Fees Not Set</span>
+    <strong>{summary.notSet}</strong>
+  </button>
+</div>
+
 
       <div className="teacher-fees-card">
         <div className="teacher-fees-toolbar">

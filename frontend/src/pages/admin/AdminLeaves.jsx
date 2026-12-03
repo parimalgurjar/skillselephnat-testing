@@ -458,8 +458,17 @@ const handleDeleteLeave = async () => {
       )}
 
       {/* STATISTICS */}
+      
+      {/* CLICKABLE STATISTICS */}
       <div className="admin-leaves-stats">
-        <div className="admin-leaves-stat-card">
+        <button
+          type="button"
+          className={`admin-leaves-stat-card ${
+            activeFilter === "ALL" ? "selected" : ""
+          }`}
+          onClick={() => setActiveFilter("ALL")}
+          aria-pressed={activeFilter === "ALL"}
+        >
           <div className="admin-leaves-stat-icon total">
             <FileText size={20} />
           </div>
@@ -468,9 +477,16 @@ const handleDeleteLeave = async () => {
             <span>Total Requests</span>
             <strong>{counts.total}</strong>
           </div>
-        </div>
+        </button>
 
-        <div className="admin-leaves-stat-card">
+        <button
+          type="button"
+          className={`admin-leaves-stat-card ${
+            activeFilter === "PENDING" ? "selected" : ""
+          }`}
+          onClick={() => setActiveFilter("PENDING")}
+          aria-pressed={activeFilter === "PENDING"}
+        >
           <div className="admin-leaves-stat-icon pending">
             <Clock3 size={20} />
           </div>
@@ -479,9 +495,16 @@ const handleDeleteLeave = async () => {
             <span>Pending</span>
             <strong>{counts.pending}</strong>
           </div>
-        </div>
+        </button>
 
-        <div className="admin-leaves-stat-card">
+        <button
+          type="button"
+          className={`admin-leaves-stat-card ${
+            activeFilter === "APPROVED" ? "selected" : ""
+          }`}
+          onClick={() => setActiveFilter("APPROVED")}
+          aria-pressed={activeFilter === "APPROVED"}
+        >
           <div className="admin-leaves-stat-icon approved">
             <CheckCircle2 size={20} />
           </div>
@@ -490,9 +513,16 @@ const handleDeleteLeave = async () => {
             <span>Approved</span>
             <strong>{counts.approved}</strong>
           </div>
-        </div>
+        </button>
 
-        <div className="admin-leaves-stat-card">
+        <button
+          type="button"
+          className={`admin-leaves-stat-card ${
+            activeFilter === "REJECTED" ? "selected" : ""
+          }`}
+          onClick={() => setActiveFilter("REJECTED")}
+          aria-pressed={activeFilter === "REJECTED"}
+        >
           <div className="admin-leaves-stat-icon rejected">
             <XCircle size={20} />
           </div>
@@ -501,8 +531,9 @@ const handleDeleteLeave = async () => {
             <span>Rejected</span>
             <strong>{counts.rejected}</strong>
           </div>
-        </div>
+        </button>
       </div>
+
 
       {/* FILTER TOOLBAR */}
       <div className="admin-leaves-toolbar">

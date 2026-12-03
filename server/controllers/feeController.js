@@ -2,36 +2,48 @@
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const StudentFee = require("../models/StudentFee");
+const Batch = require("../models/Batch");
+
 const {
-  FEE_DEADLINE_DAYS,
   getFeeDeadline,
   getDaysRemaining,
   refreshStudentFeeAccess,
 } = require("../utils/feeAccess");
 
+// Calculate total paid amount.
 const getPaidAmount = (fee) =>
-  fee.installments.reduce(
-    (sum, item) => sum + item.amount,
+  (fee.installments || []).reduce(
+    (sum, item) => sum + Number(item.amount || 0),
     0
   );
 
+// Check fee management permission.
 const canManageStudentFee = async (req, student) => {
   if (req.user.role === "ADMIN") {
     return true;
   }
 
-  // Fee-enabled teachers can manage fees for every institute student.
-  // Student-level teacherId assignment is not required.
   return (
     req.user.role === "TEACHER" &&
     req.user.canManageFees === true
   );
 };
 
-// Student endpoint: never returns fee amounts.
+// =============================================
+// STUDENT: GET MY FEE STATUS
+// =============================================
+
 const getMyFeeStatus = async (req, res) => {
   try {
     const student = await User.findById(req.user._id);
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: "Student not found",
+      });
+    }
+
     const { fee } = await refreshStudentFeeAccess(student);
 
     if (!fee) {
@@ -47,23 +59,21 @@ const getMyFeeStatus = async (req, res) => {
 
     const paidAmount = getPaidAmount(fee);
     const deadline = getFeeDeadline(fee.feeStartDate);
+    const completed = paidAmount >= fee.totalFee;
 
     return res.json({
       success: true,
       fee: {
-        status:
-          paidAmount >= fee.totalFee
-            ? "COMPLETED"
-            : "PENDING",
+        status: completed ? "COMPLETED" : "PENDING",
         deadline,
-        daysRemaining:
-          paidAmount >= fee.totalFee
-            ? 0
-            : getDaysRemaining(deadline),
+        daysRemaining: completed
+          ? 0
+          : getDaysRemaining(deadline),
       },
     });
   } catch (error) {
     console.error("Get Student Fee Status:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to load fee status",
@@ -71,8 +81,11 @@ const getMyFeeStatus = async (req, res) => {
   }
 };
 
-// Admin or permitted teacher: list only their allowed students.
-// Admin or fee-enabled teacher: list institute-wide student fee records.
+// =============================================
+// ADMIN / TEACHER: LIST STUDENT FEES
+// Completed batch students excluded.
+// =============================================
+
 const listStudentFees = async (req, res) => {
   try {
     if (
@@ -85,22 +98,36 @@ const listStudentFees = async (req, res) => {
       });
     }
 
-    // IMPORTANT:
-    // Do not filter students by teacherId.
-    // A fee-enabled teacher can manage every institute student.
-    const students = await User.find({
-  role: "STUDENT",
-})
-  .select(
-    "name email phone batchId batchTiming joiningDate feeAccessBlocked"
-  )
-  .populate(
-    "batchId",
-    "name code batchTiming startTime endTime"
-  )
-  .sort({ name: 1 })
-  .lean();
+    // Find all completed batches.
+    const completedBatches = await Batch.find({
+      status: "COMPLETED",
+    })
+      .select("_id")
+      .lean();
 
+    const completedBatchIds = completedBatches.map(
+      (batch) => batch._id
+    );
+
+    // Fetch students except those assigned to completed batches.
+    // Students without batchId are retained for legacy compatibility.
+    const students = await User.find({
+      role: "STUDENT",
+      batchId: {
+        $nin: completedBatchIds,
+      },
+    })
+      .select(
+        "name email phone batchId batchTiming joiningDate feeAccessBlocked"
+      )
+      .populate(
+        "batchId",
+        "name code batchTiming startTime endTime status"
+      )
+      .sort({ name: 1 })
+      .lean();
+
+    // Fetch fees only for the filtered students.
     const fees = await StudentFee.find({
       studentId: {
         $in: students.map((student) => student._id),
@@ -108,7 +135,10 @@ const listStudentFees = async (req, res) => {
     }).lean();
 
     const feeMap = new Map(
-      fees.map((fee) => [String(fee.studentId), fee])
+      fees.map((fee) => [
+        String(fee.studentId),
+        fee,
+      ])
     );
 
     return res.status(200).json({
@@ -118,7 +148,7 @@ const listStudentFees = async (req, res) => {
       students: students.map((student) => {
         const fee = feeMap.get(String(student._id));
 
-        // Use actual batch details first; timing is a fallback.
+        // Actual batch timing takes priority.
         const formattedStudent = {
           ...student,
           batchTiming:
@@ -127,6 +157,7 @@ const listStudentFees = async (req, res) => {
             "",
         };
 
+        // Fee not configured.
         if (!fee) {
           return {
             student: formattedStudent,
@@ -154,7 +185,9 @@ const listStudentFees = async (req, res) => {
             0,
             fee.totalFee - paidAmount
           ),
-          status: completed ? "COMPLETED" : "PENDING",
+          status: completed
+            ? "COMPLETED"
+            : "PENDING",
           deadline,
           daysRemaining: completed
             ? 0
@@ -173,7 +206,10 @@ const listStudentFees = async (req, res) => {
   }
 };
 
-// Admin or permitted teacher: set/update an individual student's fee.
+// =============================================
+// ADMIN / TEACHER: SET STUDENT FEE
+// =============================================
+
 const setStudentFee = async (req, res) => {
   try {
     const { studentId } = req.params;
@@ -224,7 +260,8 @@ const setStudentFee = async (req, res) => {
       if (totalFee < alreadyPaid) {
         return res.status(400).json({
           success: false,
-          message: "Total fee cannot be less than the amount already paid",
+          message:
+            "Total fee cannot be less than the amount already paid",
         });
       }
 
@@ -238,6 +275,7 @@ const setStudentFee = async (req, res) => {
     });
   } catch (error) {
     console.error("Set Student Fee:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to save student fee",
@@ -245,11 +283,15 @@ const setStudentFee = async (req, res) => {
   }
 };
 
-// Record one installment; payment amounts are validated server-side.
+// =============================================
+// ADMIN / TEACHER: ADD INSTALLMENT
+// =============================================
+
 const addInstallment = async (req, res) => {
   try {
     const { studentId } = req.params;
     const amount = Number(req.body.amount);
+
     const note =
       typeof req.body.note === "string"
         ? req.body.note.trim()
@@ -262,7 +304,8 @@ const addInstallment = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "A valid student ID and payment amount are required",
+        message:
+          "A valid student ID and payment amount are required",
       });
     }
 
@@ -299,7 +342,8 @@ const addInstallment = async (req, res) => {
     if (amount > balance) {
       return res.status(400).json({
         success: false,
-        message: "Payment cannot exceed the remaining balance",
+        message:
+          "Payment cannot exceed the remaining balance",
       });
     }
 
@@ -332,13 +376,15 @@ const addInstallment = async (req, res) => {
     });
   } catch (error) {
     if (error.name === "VersionError") {
-  return res.status(409).json({
-    success: false,
-    message:
-      "Fee record changed while you were saving. Refresh the fee list, check the latest balance and try again.",
-  });
-}
+      return res.status(409).json({
+        success: false,
+        message:
+          "Fee record changed while you were saving. Refresh the fee list, check the latest balance and try again.",
+      });
+    }
+
     console.error("Add Fee Installment:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to record installment",
@@ -346,7 +392,10 @@ const addInstallment = async (req, res) => {
   }
 };
 
-// Admin-only manual access restoration after fee overdue.
+// =============================================
+// ADMIN: RESTORE STUDENT ACCESS
+// =============================================
+
 const restoreStudentAccess = async (req, res) => {
   try {
     const { studentId } = req.params;
@@ -372,6 +421,7 @@ const restoreStudentAccess = async (req, res) => {
 
     student.feeAccessBlocked = false;
     student.feeAccessOverride = true;
+
     await student.save();
 
     const fee = await StudentFee.findOne({ studentId });
@@ -379,6 +429,7 @@ const restoreStudentAccess = async (req, res) => {
     if (fee) {
       fee.lastAccessRestoredAt = new Date();
       fee.lastAccessRestoredBy = req.user._id;
+
       await fee.save();
     }
 
@@ -388,12 +439,17 @@ const restoreStudentAccess = async (req, res) => {
     });
   } catch (error) {
     console.error("Restore Student Access:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to restore student access",
     });
   }
 };
+
+// =============================================
+// ADMIN: UPDATE TEACHER FEE PERMISSION
+// =============================================
 
 const updateTeacherFeePermission = async (req, res) => {
   try {
@@ -406,14 +462,24 @@ const updateTeacherFeePermission = async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Valid teacher ID and permission are required",
+        message:
+          "Valid teacher ID and permission are required",
       });
     }
 
     const teacher = await User.findOneAndUpdate(
-      { _id: teacherId, role: "TEACHER" },
-      { $set: { canManageFees } },
-      { returnDocument: "after" }
+      {
+        _id: teacherId,
+        role: "TEACHER",
+      },
+      {
+        $set: {
+          canManageFees,
+        },
+      },
+      {
+        returnDocument: "after",
+      }
     ).select("_id name email canManageFees");
 
     if (!teacher) {
@@ -428,13 +494,21 @@ const updateTeacherFeePermission = async (req, res) => {
       teacher,
     });
   } catch (error) {
-    console.error("Update Teacher Fee Permission:", error);
+    console.error(
+      "Update Teacher Fee Permission:",
+      error
+    );
+
     return res.status(500).json({
       success: false,
       message: "Unable to update teacher permission",
     });
   }
 };
+
+// =============================================
+// EXPORT CONTROLLERS
+// =============================================
 
 module.exports = {
   getMyFeeStatus,

@@ -403,11 +403,14 @@ location: currentUser.location ?? "",
                 </div>
               </div>
 
-             <ProfilePhotoUpload />
+           <ProfilePhotoUpload />
 
-<div className="profile-avatar-info">
-  <h3>{formData.name}</h3>
-  <span>{formData.designation}</span>
+<div className="admin-profile-identity">
+  <div>
+    <h3>{formData.name || "Administrator"}</h3>
+    <p>{formData.designation || "Admin"}</p>
+  </div>
+  <span className="admin-profile-role">Administrator</span>
 </div>
 
               <div className="profile-form">

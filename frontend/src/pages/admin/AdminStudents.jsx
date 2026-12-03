@@ -575,49 +575,58 @@ const AdminStudents = () => {
      FILTER STUDENTS
   ===================================================== */
 
-  const filteredStudents = useMemo(() => {
-    const searchValue = search.trim().toLowerCase();
 
-    return students.filter((student) => {
-      const { batchName, batchTiming } =
-        getStudentBatchDetails(student);
+const filteredStudents = useMemo(() => {
+  const searchValue = search.trim().toLowerCase();
 
-      const teacherName =
-        typeof student.teacherId === "object"
-          ? student.teacherId?.name || ""
-          : "";
+  return students.filter((student) => {
+    // Exclude completed batch students from the table.
+    const isCompletedBatch = isCompletedBatchStudent(student);
 
-      const matchesSearch =
-        !searchValue ||
-        student.name?.toLowerCase().includes(searchValue) ||
-        student.email?.toLowerCase().includes(searchValue) ||
-        student.phone?.toLowerCase().includes(searchValue) ||
-        teacherName.toLowerCase().includes(searchValue) ||
-        batchName.toLowerCase().includes(searchValue) ||
-        batchTiming.toLowerCase().includes(searchValue);
+    if (isCompletedBatch) {
+      return false;
+    }
 
-      const studentBatchId = getBatchId(student);
+    const { batchName, batchTiming } =
+      getStudentBatchDetails(student);
 
-      const matchesBatch =
-        batchFilter === "All Batches" ||
-        studentBatchId === batchFilter;
+    const teacherName =
+      typeof student.teacherId === "object"
+        ? student.teacherId?.name || ""
+        : "";
 
-      const isActive = isStudentActive(student);
+    const matchesSearch =
+      !searchValue ||
+      student.name?.toLowerCase().includes(searchValue) ||
+      student.email?.toLowerCase().includes(searchValue) ||
+      student.phone?.toLowerCase().includes(searchValue) ||
+      teacherName.toLowerCase().includes(searchValue) ||
+      batchName.toLowerCase().includes(searchValue) ||
+      batchTiming.toLowerCase().includes(searchValue);
 
-      const matchesStatus =
-        statusFilter === "ALL" ||
-        (statusFilter === "ACTIVE" && isActive) ||
-        (statusFilter === "INACTIVE" && !isActive);
+    const studentBatchId = getBatchId(student);
 
-      return matchesSearch && matchesBatch && matchesStatus;
-    });
-  }, [
-    students,
-    search,
-    batchFilter,
-    batchMap,
-    statusFilter,
-  ]);
+    const matchesBatch =
+      batchFilter === "All Batches" ||
+      String(studentBatchId) === String(batchFilter);
+
+    const isActive = isStudentActive(student);
+
+    const matchesStatus =
+      statusFilter === "ALL" ||
+      (statusFilter === "ACTIVE" && isActive) ||
+      (statusFilter === "INACTIVE" && !isActive);
+
+    return matchesSearch && matchesBatch && matchesStatus;
+  });
+}, [
+  students,
+  search,
+  batchFilter,
+  batchMap,
+  statusFilter,
+]);
+
 
   /* =====================================================
      DATE FORMAT

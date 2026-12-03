@@ -151,13 +151,53 @@
   gap: 16px;
 }
 
-.teacher-fees-stats article,
+.teacher-fees-stats .teacher-fees-stat-card,
 .teacher-fees-card {
   min-width: 0;
   border: 1px solid #e0e7f5;
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 5px 22px rgba(9, 31, 85, 0.04);
+}
+
+.teacher-fees-stats .teacher-fees-stat-card {
+  padding: 18px 20px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.teacher-fees-stats .teacher-fees-stat-card:hover {
+  transform: translateY(-3px);
+  border-color: #1744d2;
+  box-shadow: 0 8px 24px rgba(9, 31, 85, 0.10);
+}
+
+.teacher-fees-stats .teacher-fees-stat-card.active {
+  border: 2px solid #1744d2;
+  background: #f7f9ff;
+}
+
+.teacher-fees-stats .teacher-fees-stat-card:focus-visible {
+  outline: 3px solid rgba(23, 68, 210, 0.25);
+  outline-offset: 3px;
+}
+
+.teacher-fees-stat-card > span {
+  display: block;
+  margin-top: 12px;
+  color: #7181a0;
+  font-size: 13px;
+}
+
+.teacher-fees-stat-card > strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 28px;
+  line-height: 1.2;
 }
 
 .teacher-fees-stats article {
