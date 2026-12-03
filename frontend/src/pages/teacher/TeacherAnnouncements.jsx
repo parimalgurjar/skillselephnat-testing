@@ -12,7 +12,7 @@ import {
   X,
   Send,
 } from "lucide-react";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 import { getBatchLabel as getCommonBatchLabel } from "../../utils/batchUtils";
 
 import api from "../../services/api";
@@ -372,23 +372,19 @@ const TeacherAnnouncements = () => {
             <p>Latest updates shared with students.</p>
           </div>
 
-          <select
-            className="announcement-filter"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="ALL">All Announcements</option>
-            <option value="PINNED">Pinned</option>
-
-            {batches.map((batch) => (
-              <option
-                key={batch._id}
-                value={batch._id}
-              >
-                {getBatchLabel(batch)}
-              </option>
-            ))}
-          </select>
+         <CustomDropdown
+  className="teacher-announcement-filter"
+  value={filter}
+  onChange={setFilter}
+  options={[
+    { value: "ALL", label: "All Announcements" },
+    { value: "PINNED", label: "Pinned" },
+    ...batches.map((batch) => ({
+      value: batch._id,
+      label: getBatchLabel(batch),
+    })),
+  ]}
+/>
         </div>
 
         {/* LOADING */}

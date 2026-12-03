@@ -465,3 +465,11 @@
   outline: 2px solid #f5ad18;
   outline-offset: 4px;
 }
+/* Teacher profile avatar initial visibility */
+.teacher-layout .teacher-avatar span {
+  color: #00124F !important;
+  font-size: inherit;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+}

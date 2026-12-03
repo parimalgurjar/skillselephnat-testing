@@ -649,3 +649,8 @@
     padding: 22px;
   }
 }
+.teacher-fees-batch-dropdown,
+.teacher-fees-status-dropdown {
+  width: 100%;
+  min-width: 0;
+}

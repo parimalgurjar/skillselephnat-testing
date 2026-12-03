@@ -13,6 +13,7 @@ import {
   Link2,
   ExternalLink,
 } from "lucide-react";
+import CustomDropdown from "../../components/common/CustomDropdown";
 import { getBatchLabel as getCommonBatchLabel } from "../../utils/batchUtils";
 import api from "../../services/api";
 import "./TeacherTaskReports.css";
@@ -770,20 +771,18 @@ const getBatchLabel = (student) => {
           </div>
 
           <div className="teacher-batch-filter">
-            <select
-              value={selectedBatchId}
-              onChange={(event) =>
-                setSelectedBatchId(event.target.value)
-              }
-            >
-              <option value="ALL">All Batches</option>
-
-              {batches.map((batch) => (
-                <option key={batch._id} value={batch._id}>
-                  {batch.label}
-                </option>
-              ))}
-            </select>
+           <CustomDropdown
+  className="teacher-task-batch-dropdown"
+  value={selectedBatchId}
+  onChange={setSelectedBatchId}
+  options={[
+    { value: "ALL", label: "All Batches" },
+    ...batches.map((batch) => ({
+      value: batch._id,
+      label: batch.label,
+    })),
+  ]}
+/>
           </div>
         </div>
 

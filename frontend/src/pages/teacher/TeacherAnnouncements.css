@@ -552,3 +552,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.teacher-announcement-filter {
+  width: 260px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .teacher-announcement-filter {
+    width: 100%;
+  }
+}

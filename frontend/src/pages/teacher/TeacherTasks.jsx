@@ -14,7 +14,7 @@ import {
   Trash2,
   ListPlus,
 } from "lucide-react";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 import api from "../../services/api";
 import AlertModal from "../../components/common/AlertModal";
 import { getBatchLabel } from "../../utils/batchUtils";
@@ -732,25 +732,21 @@ const TeacherTasks = () => {
                 <div className="task-form-group">
                   <label>Batch Timing</label>
 
-                  <select
-                    name="batch"
-                    value={formData.batch}
-                    onChange={handleChange}
-                    required
-                  >
-                    <option value="">
-                      Select Batch Timing
-                    </option>
-
-                  {batchTimings.map((batch) => (
-  <option
-    key={batch._id}
-    value={batch._id}
-  >
-    {getBatchLabel(batch)}
-  </option>
-))}
-                  </select>
+                 <CustomDropdown
+  className="teacher-task-create-batch"
+  value={formData.batch}
+  onChange={(value) =>
+    setFormData((prev) => ({
+      ...prev,
+      batch: value,
+    }))
+  }
+  placeholder="Select Batch Timing"
+  options={batchTimings.map((batch) => ({
+    value: batch._id,
+    label: getBatchLabel(batch),
+  }))}
+/>
 
                   {batchTimings.length === 0 && (
                     <p className="batch-warning">

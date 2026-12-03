@@ -16,7 +16,7 @@ import {
 import { getBatchLabel as getCommonBatchLabel } from "../../utils/batchUtils";
 import api from "../../services/api";
 import "./TeacherFees.css";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 const money = (amount) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -411,45 +411,39 @@ const TeacherFees = () => {
         <label className="teacher-fees-filter-field">
           <span>Filter by Batch</span>
 
-          <select
-            value={selectedBatch}
-            onChange={(event) =>
-              setSelectedBatch(event.target.value)
-            }
-          >
-            <option value="all">All Batches</option>
-
-            {batches.map((batch) => (
-              <option key={batch.value} value={batch.value}>
-                {batch.label}
-              </option>
-            ))}
-
-            {students.some(
-              (record) =>
-                getBatchKey(record.student || {}) === "unassigned"
-            ) && (
-              <option value="unassigned">
-                Batch not assigned
-              </option>
-            )}
-          </select>
+        <CustomDropdown
+  className="teacher-fees-batch-dropdown"
+  value={selectedBatch}
+  onChange={setSelectedBatch}
+  options={[
+    { value: "all", label: "All Batches" },
+    ...batches.map((batch) => ({
+      value: batch.value,
+      label: batch.label,
+    })),
+    ...(students.some(
+      (record) =>
+        getBatchKey(record.student || {}) === "unassigned"
+    )
+      ? [{ value: "unassigned", label: "Batch not assigned" }]
+      : []),
+  ]}
+/>
         </label>
 
         <label className="teacher-fees-filter-field">
           <span>Filter by Fee Status</span>
-
-          <select
-            value={selectedStatus}
-            onChange={(event) =>
-              setSelectedStatus(event.target.value)
-            }
-          >
-            <option value="all">All Statuses</option>
-            <option value="notset">Not Set</option>
-            <option value="pending">Pending</option>
-            <option value="completed">Completed</option>
-          </select>
+<CustomDropdown
+  className="teacher-fees-status-dropdown"
+  value={selectedStatus}
+  onChange={setSelectedStatus}
+  options={[
+    { value: "all", label: "All Statuses" },
+    { value: "notset", label: "Not Set" },
+    { value: "pending", label: "Pending" },
+    { value: "completed", label: "Completed" },
+  ]}
+/>
         </label>
 
         <label className="teacher-fees-search">

@@ -95,17 +95,9 @@
   color: #94a3b8;
 }
 
-.student-resources-toolbar select {
-  min-height: 43px;
-  max-width: 260px;
-  padding: 0 32px 0 12px;
-  border: 1px solid var(--border-color, #e2e8f0);
-  border-radius: 9px;
-  outline: 0;
-  background: var(--card-bg, #fff);
-  color: var(--text-primary, #172033);
-  font-size: 12px;
-  cursor: pointer;
+.student-resources-toolbar .student-resources-module-filter {
+  width: 145px;
+  flex-shrink: 0;
 }
 
 .student-resources-count {

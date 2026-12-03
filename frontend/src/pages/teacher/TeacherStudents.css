@@ -522,3 +522,13 @@
     font-size: 26px;
   }
 }
+.teacher-students-batch-dropdown {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .teacher-students-batch-dropdown {
+    width: 100%;
+  }
+}

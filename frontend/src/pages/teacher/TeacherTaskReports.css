@@ -1451,3 +1451,13 @@
   outline: 2px solid #f6af1d;
   outline-offset: 3px;
 }
+.teacher-task-batch-dropdown {
+  width: 220px;
+  min-width: 200px;
+}
+
+@media (max-width: 768px) {
+  .teacher-task-batch-dropdown {
+    width: 100%;
+  }
+}

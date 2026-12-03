@@ -10,7 +10,7 @@ import {
   LoaderCircle,
   BookOpen,
 } from "lucide-react";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 import { getPublishedResources } from "../../services/resourceApi";
 import "./StudentResources.css";
 import { useAuth } from "../../context/AuthContext";
@@ -161,18 +161,18 @@ const availableModules = courseModules;
           />
         </div>
 
-        <select
-          value={selectedModule}
-          onChange={(event) => setSelectedModule(event.target.value)}
-          aria-label="Filter resources by module"
-        >
-          <option value="ALL">All Modules</option>
-          {availableModules.map((module) => (
-            <option key={module._id} value={module._id}>
-              Module {module.moduleNumber}: {module.name}
-            </option>
-          ))}
-        </select>
+       <CustomDropdown
+  className="student-resources-module-filter"
+  value={selectedModule}
+  onChange={setSelectedModule}
+  options={[
+    { value: "ALL", label: "All Modules" },
+    ...availableModules.map((module) => ({
+      value: module._id,
+      label: `Module ${module.moduleNumber}: ${module.name}`,
+    })),
+  ]}
+/>
       </div>
 
       {!loading && !error && (

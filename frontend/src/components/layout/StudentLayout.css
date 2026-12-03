@@ -476,7 +476,14 @@
   line-height: 1.5;
   letter-spacing: 0.5px;
 }
-
+/* Fix profile avatar initial visibility */
+.student-layout .student-profile .common-profile-avatar span {
+  color: #ffffff;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
 /* =====================================================
    MOBILE CONTROLS
 ===================================================== */

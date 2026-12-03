@@ -9,7 +9,7 @@ import {
   formatBatchTimingString,
 } from "../../utils/batchUtils";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
-
+import CustomDropdown from "../../components/common/CustomDropdown";
 /* =====================================================
    COMMON HELPERS
 ===================================================== */
@@ -485,23 +485,18 @@ const getStudentId = (student) => {
 
             {/* BATCH FILTER */}
 
-            <select
-              value={selectedBatchId}
-              onChange={(e) => setSelectedBatchId(e.target.value)}
-            >
-              <option value="All">
-                All Batches
-              </option>
-
-              {batches.map((batch) => (
-                <option
-                  key={batch._id}
-                  value={batch._id}
-                >
-                  {getBatchLabel(batch)}
-                </option>
-              ))}
-            </select>
+            <CustomDropdown
+  className="teacher-students-batch-dropdown"
+  value={selectedBatchId}
+  onChange={setSelectedBatchId}
+  options={[
+    { value: "All", label: "All Batches" },
+    ...batches.map((batch) => ({
+      value: batch._id,
+      label: getBatchLabel(batch),
+    })),
+  ]}
+/>
 
           </div>
         </div>

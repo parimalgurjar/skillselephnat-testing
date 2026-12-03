@@ -801,3 +801,6 @@
   align-items: flex-start;
   gap: 5px;
 }
+.teacher-task-create-batch {
+  width: 100%;
+}
