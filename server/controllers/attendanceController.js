@@ -1,8 +1,19 @@
+
 const Attendance = require("../models/Attendance");
 const User = require("../models/User");
 const Batch = require("../models/Batch");
 const mongoose = require("mongoose");
 const LeaveRequest = require("../models/LeaveRequest");
+
+const {
+  getDateKey,
+  getAttendanceDayType,
+  isScheduledClassDate,
+} = require("../utils/attendanceSchedule");
+const {
+  calculateAttendance,
+} = require("../utils/attendanceCalculator");
+
 /* =====================================================
    CONSTANTS
 ===================================================== */
@@ -21,23 +32,48 @@ const isValidObjectId = (id) => {
    DATE RANGE HELPER
 ===================================================== */
 
-const getDateRange = (dateValue) => {
-  const date = new Date(dateValue);
 
-  if (Number.isNaN(date.getTime())) {
+const getDateRange = (dateValue) => {
+  if (!dateValue) return null;
+
+  // Convert the input into an Indian calendar date.
+  const dateKey = getDateKey(dateValue);
+
+  if (!dateKey) return null;
+
+  const [year, month, day] = dateKey
+    .split("-")
+    .map(Number);
+
+  // Validate date components.
+  const validationDate = new Date(
+    Date.UTC(year, month - 1, day)
+  );
+
+  if (
+    validationDate.getUTCFullYear() !== year ||
+    validationDate.getUTCMonth() !== month - 1 ||
+    validationDate.getUTCDate() !== day
+  ) {
     return null;
   }
 
-  date.setHours(0, 0, 0, 0);
+  // Canonical date storage: UTC midnight.
+  const start = new Date(
+    Date.UTC(year, month - 1, day)
+  );
 
-  const nextDate = new Date(date);
-  nextDate.setDate(nextDate.getDate() + 1);
+  // Exclusive end boundary.
+  const end = new Date(
+    Date.UTC(year, month - 1, day + 1)
+  );
 
   return {
-    start: date,
-    end: nextDate,
+    start,
+    end,
   };
 };
+
 
 /* =====================================================
    FORMAT SINGLE TIME
@@ -101,19 +137,10 @@ const formatBatchTiming = (batch) => {
 /* =====================================================
    GET VALID BATCH
 
-   Priority:
-1. batchId
-2. batchTiming (legacy)
-===================================================== */
-
-
-/* =====================================================
-   GET VALID BATCH
-
    IMPORTANT:
-- batchId is the ONLY batch identifier.
-- batchTiming is display-only.
-- Never identify a batch using batchTiming.
+   - batchId is the ONLY batch identifier.
+   - batchTiming is display-only.
+   - Never identify a batch using batchTiming.
 ===================================================== */
 
 const getValidBatch = async (
@@ -121,9 +148,6 @@ const getValidBatch = async (
   batchTiming,
   requireActive = true
 ) => {
-  // Never fall back to batchTiming.
-  // Multiple batches can share the same timing.
-
   if (!batchId) {
     return {
       success: false,
@@ -143,8 +167,6 @@ const getValidBatch = async (
     _id: batchId,
   };
 
-  // Attendance marking/loading is allowed only
-  // for ACTIVE batches.
   if (requireActive) {
     filter.status = "ACTIVE";
   }
@@ -168,13 +190,8 @@ const getValidBatch = async (
 
 /* =====================================================
    CHECK BATCH ATTENDANCE ACCESS
-
-   ADMIN:
-   Can access all batches
-
-   TEACHER:
-   Must be assigned inside Batch.attendanceTeachers
 ===================================================== */
+
 const canManageBatchAttendance = (
   batch,
   user
@@ -183,18 +200,9 @@ const canManageBatchAttendance = (
     return false;
   }
 
-  /* ===============================================
-     ADMIN
-     Can manage attendance for every batch
-  =============================================== */
-
   if (user.role === "ADMIN") {
     return true;
   }
-
-  /* ===============================================
-     ONLY TEACHERS
-  =============================================== */
 
   if (user.role !== "TEACHER") {
     return false;
@@ -203,10 +211,6 @@ const canManageBatchAttendance = (
   const teacherId =
     user._id.toString();
 
-  /* ===============================================
-     MAIN EDUCATOR ACCESS
-  =============================================== */
-
   const educatorId =
     batch.educator?._id?.toString() ||
     batch.educator?.toString();
@@ -214,10 +218,6 @@ const canManageBatchAttendance = (
   if (educatorId === teacherId) {
     return true;
   }
-
-  /* ===============================================
-     ATTENDANCE TEACHER ACCESS
-  =============================================== */
 
   const attendanceTeachers =
     batch.attendanceTeachers || [];
@@ -301,19 +301,11 @@ const getAttendanceEditMeta = (
       ? new Date() >= editableUntil
       : false;
 
+  let canEdit = false;
 
-
-  /* ADMIN CAN ALWAYS EDIT */
-
- let canEdit = false;
-
-/* ADMIN CAN ALWAYS EDIT */
 if (isAdmin) {
   canEdit = true;
-}
-
-/* ANY ASSIGNED TEACHER CAN EDIT WITHIN 96 HOURS */
-else if (!isLocked) {
+} else if (!isLocked && isOwner) {
   canEdit = true;
 }
 
@@ -350,7 +342,6 @@ else if (!isLocked) {
    ADMIN - GET ATTENDANCE DATA
 ===================================================== */
 
-
 const getAttendance = async (req, res) => {
   try {
     const { batchId, batchTiming, date, search } = req.query;
@@ -362,23 +353,22 @@ const getAttendance = async (req, res) => {
       });
     }
 
-    const filter = {};
+  const filter = {};
 
-    if (date) {
-      const dateRange = getDateRange(date);
+const effectiveDate = date || new Date();
+const dateRange = getDateRange(effectiveDate);
 
-      if (!dateRange) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid date format",
-        });
-      }
+if (!dateRange) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid date format",
+  });
+}
 
-      filter.date = {
-        $gte: dateRange.start,
-        $lt: dateRange.end,
-      };
-    }
+filter.date = {
+  $gte: dateRange.start,
+  $lt: dateRange.end,
+};
 
     if (batchId || batchTiming) {
       const validation = await getValidBatch(
@@ -397,7 +387,6 @@ const getAttendance = async (req, res) => {
       filter.batchId = validation.batch._id;
     }
 
-    // Only currently active students with an assigned batch.
     const studentFilter = {
       role: "STUDENT",
       isActive: true,
@@ -409,8 +398,8 @@ const getAttendance = async (req, res) => {
     }
 
     const activeStudents = await User.find(studentFilter)
-  .select("_id name email phone avatar batchId batchTiming")
-  .lean();
+      .select("_id name email phone avatar batchId batchTiming")
+      .lean();
 
     if (!activeStudents.length) {
       return res.status(200).json({
@@ -438,12 +427,12 @@ const getAttendance = async (req, res) => {
         select: "name email phone avatar batchId batchTiming",
         populate: {
           path: "batchId",
-          select: "name code batchTiming startTime endTime",
+          select: "name code batchTiming startTime endTime classDays scheduleOverrides startDate",
         },
       })
       .populate({
         path: "batchId",
-        select: "name code batchTiming startTime endTime",
+        select: "name code batchTiming startTime endTime classDays scheduleOverrides startDate",
       })
       .populate("markedBy", "name role")
       .sort({
@@ -454,7 +443,6 @@ const getAttendance = async (req, res) => {
       .lean();
 
     // Ignore attendance belonging to an old batch.
-    // Keep only the current batch record of each active student.
     const uniqueRecords = new Map();
 
     for (const record of attendanceRecords) {
@@ -477,6 +465,16 @@ const getAttendance = async (req, res) => {
 
     let filteredRecords = Array.from(uniqueRecords.values());
 
+    // Ignore records on dates that are OFF for that batch.
+    filteredRecords = filteredRecords.filter((record) => {
+      const recordBatch = record.batchId || record.studentId?.batchId;
+
+      return (
+        recordBatch &&
+        getAttendanceDayType(recordBatch, effectiveDate) === "CLASS"
+      );
+    });
+
     if (search?.trim()) {
       const searchValue = search.trim().toLowerCase();
 
@@ -493,138 +491,155 @@ const getAttendance = async (req, res) => {
 
     const recordsByStudent = new Map();
 
-const formattedRecords = filteredRecords.map((record) => {
-  const batch = record.batchId || record.studentId?.batchId || null;
+    const formattedRecords = filteredRecords.map((record) => {
+      const batch = record.batchId || record.studentId?.batchId || null;
 
-  const formatted = {
-    _id: record._id,
+      const dayType = batch
+        ? getAttendanceDayType(batch, effectiveDate)
+        : "OFF";
 
-    student: record.studentId
-      ? {
-          _id: record.studentId._id,
-          name: record.studentId.name,
-          email: record.studentId.email,
-          phone: record.studentId.phone,
-          avatar: record.studentId.avatar || "",
-        }
-      : null,
+      const formatted = {
+        _id: record._id,
 
-    batch: batch
-      ? {
-          _id: batch._id,
-          name: batch.name || "",
-          code: batch.code || "",
-          batchTiming: batch.batchTiming || "",
-          displayTiming: formatBatchTiming(batch),
-        }
-      : null,
+        student: record.studentId
+          ? {
+              _id: record.studentId._id,
+              name: record.studentId.name,
+              email: record.studentId.email,
+              phone: record.studentId.phone,
+              avatar: record.studentId.avatar || "",
+            }
+          : null,
 
-    batchId: batch?._id || null,
-    batchTiming: batch?.batchTiming || record.batchTiming || "",
-    date: record.date,
-    status: record.status,
-    markedAt: record.markedAt || record.createdAt || null,
+        batch: batch
+          ? {
+              _id: batch._id,
+              name: batch.name || "",
+              code: batch.code || "",
+              batchTiming: batch.batchTiming || "",
+              displayTiming: formatBatchTiming(batch),
+              dayType,
+              isOffDay: dayType === "OFF",
+            }
+          : null,
 
-    markedBy: record.markedBy
-      ? {
-          _id: record.markedBy._id,
-          name: record.markedBy.name,
-          role: record.markedBy.role,
-        }
-      : null,
-  };
+        batchId: batch?._id || null,
+        batchTiming: batch?.batchTiming || record.batchTiming || "",
+        date: record.date,
+        dayType,
+        isOffDay: dayType === "OFF",
+        status: record.status,
+        markedAt: record.markedAt || record.createdAt || null,
 
-  if (formatted.student?._id) {
-    recordsByStudent.set(
-      formatted.student._id.toString(),
-      formatted
+        markedBy: record.markedBy
+          ? {
+              _id: record.markedBy._id,
+              name: record.markedBy.name,
+              role: record.markedBy.role,
+            }
+          : null,
+      };
+
+      if (formatted.student?._id) {
+        recordsByStudent.set(
+          formatted.student._id.toString(),
+          formatted
+        );
+      }
+
+      return formatted;
+    });
+
+    // Include complete active student roster.
+    const batchIds = [
+      ...new Set(
+        activeStudents
+          .map((student) => student.batchId?.toString())
+          .filter(Boolean)
+      ),
+    ];
+
+    const batches = await Batch.find({
+      _id: { $in: batchIds },
+    })
+      .select("name code batchTiming startTime endTime classDays scheduleOverrides startDate")
+      .lean();
+
+    const batchMap = new Map(
+      batches.map((batch) => [
+        batch._id.toString(),
+        batch,
+      ])
     );
-  }
 
-  return formatted;
-});
+    let records = activeStudents.map((student) => {
+      const studentId = student._id.toString();
+      const existing = recordsByStudent.get(studentId);
 
-// Include complete active student roster
-const batchIds = [
-  ...new Set(
-    activeStudents
-      .map((student) => student.batchId?.toString())
-      .filter(Boolean)
-  ),
-];
+      if (existing) return existing;
 
-const batches = await Batch.find({
-  _id: { $in: batchIds },
-})
-  .select("name code batchTiming startTime endTime")
-  .lean();
+      const batchId = student.batchId?.toString();
+      const batch = batchMap.get(batchId) || null;
 
-const batchMap = new Map(
-  batches.map((batch) => [
-    batch._id.toString(),
-    batch,
-  ])
-);
+      const dayType = batch
+        ? getAttendanceDayType(batch, date || new Date())
+        : "OFF";
 
-let records = activeStudents.map((student) => {
-  const studentId = student._id.toString();
+      return {
+        _id: `unmarked-${studentId}`,
 
-  const existing = recordsByStudent.get(studentId);
-
-  if (existing) return existing;
-
-  const batchId = student.batchId?.toString();
-  const batch = batchMap.get(batchId) || null;
-
-  return {
-    _id: `unmarked-${studentId}`,
-
-    student: {
-      _id: student._id,
-      name: student.name || "",
-      email: student.email || "",
-      phone: student.phone || "",
-      avatar: student.avatar || "",
-    },
-
-    batch: batch
-      ? {
-          _id: batch._id,
-          name: batch.name || "",
-          code: batch.code || "",
-          batchTiming: batch.batchTiming || student.batchTiming || "",
-          displayTiming: formatBatchTiming(batch),
-        }
-      : {
-          _id: student.batchId,
-          name: "",
-          code: "",
-          batchTiming: student.batchTiming || "",
-          displayTiming: student.batchTiming || "",
+        student: {
+          _id: student._id,
+          name: student.name || "",
+          email: student.email || "",
+          phone: student.phone || "",
+          avatar: student.avatar || "",
         },
 
-    batchId: student.batchId,
-    batchTiming: student.batchTiming || batch?.batchTiming || "",
-    date: date ? getDateRange(date).start : new Date(),
-    status: "NOT_MARKED",
-    markedAt: null,
-    markedBy: null,
-  };
-});
+        batch: batch
+          ? {
+              _id: batch._id,
+              name: batch.name || "",
+              code: batch.code || "",
+              batchTiming: batch.batchTiming || student.batchTiming || "",
+              displayTiming: formatBatchTiming(batch),
+              dayType,
+              isOffDay: dayType === "OFF",
+            }
+          : {
+              _id: student.batchId,
+              name: "",
+              code: "",
+              batchTiming: student.batchTiming || "",
+              displayTiming: student.batchTiming || "",
+              dayType: "OFF",
+              isOffDay: true,
+            },
 
-if (search?.trim()) {
-  const searchValue = search.trim().toLowerCase();
+        batchId: student.batchId,
+        batchTiming: student.batchTiming || batch?.batchTiming || "",
+        date: dateRange.start,
+        dayType,
+        isOffDay: dayType === "OFF",
+        status: dayType === "OFF" ? "OFF" : "NOT_MARKED",
+        markedAt: null,
+        markedBy: null,
+      };
+    });
 
-  records = records.filter((record) => {
-    const name = record.student?.name || "";
-    const email = record.student?.email || "";
+    if (search?.trim()) {
+      const searchValue = search.trim().toLowerCase();
 
-    return (
-      name.toLowerCase().includes(searchValue) ||
-      email.toLowerCase().includes(searchValue)
-    );
-  });
-}
+      records = records.filter((record) => {
+        const name = record.student?.name || "";
+        const email = record.student?.email || "";
+
+        return (
+          name.toLowerCase().includes(searchValue) ||
+          email.toLowerCase().includes(searchValue)
+        );
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -641,11 +656,124 @@ if (search?.trim()) {
   }
 };
 
+/* =====================================================
+   ADMIN - UPDATE BATCH ATTENDANCE SCHEDULE
+
+   CLASS = Allow attendance
+   OFF   = Disable attendance
+   RESET = Restore regular schedule
+===================================================== */
+
+const updateAttendanceSchedule = async (req, res) => {
+  try {
+    const { batchId, date, status, reason = "" } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(batchId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid batch ID is required.",
+      });
+    }
+
+    const dateRange = getDateRange(date);
+
+    if (!dateRange) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid date is required.",
+      });
+    }
+
+    if (!["CLASS", "OFF", "RESET"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Status must be CLASS, OFF or RESET.",
+      });
+    }
+
+    if (typeof reason !== "string" || reason.length > 200) {
+      return res.status(400).json({
+        success: false,
+        message: "Reason must be a maximum of 200 characters.",
+      });
+    }
+
+    const batch = await Batch.findOne({
+      _id: batchId,
+      status: "ACTIVE",
+    });
+
+    if (!batch) {
+      return res.status(404).json({
+        success: false,
+        message: "Active batch not found.",
+      });
+    }
+
+    const dateKey = getDateKey(dateRange.start);
+
+    if (status === "RESET") {
+      batch.scheduleOverrides = (
+        batch.scheduleOverrides || []
+      ).filter(
+        (item) => getDateKey(item.date) !== dateKey
+      );
+    } else {
+      const existingIndex = (
+        batch.scheduleOverrides || []
+      ).findIndex(
+        (item) => getDateKey(item.date) === dateKey
+      );
+
+      const overrideData = {
+        date: dateRange.start,
+        status,
+        reason: reason.trim(),
+        updatedBy: req.user._id,
+        updatedAt: new Date(),
+      };
+
+      if (existingIndex >= 0) {
+        batch.scheduleOverrides[existingIndex] = overrideData;
+      } else {
+        batch.scheduleOverrides.push(overrideData);
+      }
+    }
+
+    await batch.save();
+
+    const finalDayType = getAttendanceDayType(
+      batch,
+      dateRange.start
+    );
+
+    return res.status(200).json({
+      success: true,
+      message:
+        status === "RESET"
+          ? "Regular batch schedule restored."
+          : `Attendance schedule updated to ${status}.`,
+      schedule: {
+        batchId: batch._id,
+        date: dateKey,
+        status: finalDayType,
+        override: status !== "RESET",
+        reason: status === "RESET" ? "" : reason.trim(),
+      },
+    });
+  } catch (error) {
+    console.error("Update Attendance Schedule Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update attendance schedule.",
+    });
+  }
+};
 
 /* =====================================================
    ADMIN - GET ATTENDANCE STATS
 ===================================================== */
-
 
 const getAttendanceStats = async (req, res) => {
   try {
@@ -667,52 +795,51 @@ const getAttendanceStats = async (req, res) => {
       });
     }
 
-    // Count only active students with an assigned current batch.
-   // Exclude students belonging to completed batches.
-const completedBatches = await Batch.find({
-  status: "COMPLETED",
-})
-  .select("_id")
-  .lean();
+    const completedBatches = await Batch.find({
+      status: "COMPLETED",
+    })
+      .select("_id")
+      .lean();
 
-const completedBatchIds = completedBatches.map(
-  (batch) => batch._id
-);
+    const completedBatchIds = completedBatches.map(
+      (batch) => batch._id
+    );
 
-// If admin specifically selects a completed batch,
-// return zero active attendance statistics.
-if (
-  batchId &&
-  completedBatchIds.some(
-    (id) => id.toString() === batchId.toString()
-  )
-) {
-  return res.status(200).json({
-    success: true,
-    stats: {
-      totalStudents: 0,
-      presentToday: 0,
-      absentToday: 0,
-      leaveToday: 0,
-      unmarkedStudents: 0,
-      averageAttendance: 0,
-    },
-  });
-}
+    if (
+      batchId &&
+      completedBatchIds.some(
+        (id) => id.toString() === batchId.toString()
+      )
+    ) {
+      return res.status(200).json({
+        success: true,
+        stats: {
+          totalStudents: 0,
+          scheduledStudents: 0,
+          presentToday: 0,
+          absentToday: 0,
+          leaveToday: 0,
+          unmarkedStudents: 0,
+          averageAttendance: 0,
+          dayType: "OFF",
+          isOffDay: true,
+        },
+      });
+    }
 
-const studentFilter = {
-  role: "STUDENT",
-  isActive: true,
-  batchId: {
-    $exists: true,
-    $ne: null,
-    $nin: completedBatchIds,
-  },
-};
+    const studentFilter = {
+      role: "STUDENT",
+      isActive: true,
+      batchId: {
+        $exists: true,
+        $ne: null,
+        $nin: completedBatchIds,
+      },
+    };
 
-if (batchId) {
-  studentFilter.batchId = batchId;
-}
+    if (batchId) {
+      studentFilter.batchId = batchId;
+    }
 
     const activeStudents = await User.find(studentFilter)
       .select("_id batchId")
@@ -720,16 +847,72 @@ if (batchId) {
 
     const totalStudents = activeStudents.length;
 
-    if (!totalStudents) {
+    const activeBatchIds = [
+      ...new Set(
+        activeStudents.map((student) => student.batchId.toString())
+      ),
+    ];
+
+    const activeBatches = await Batch.find({
+      _id: { $in: activeBatchIds },
+    })
+      .select("_id classDays scheduleOverrides startDate")
+      .lean();
+
+    const activeBatchMap = new Map(
+      activeBatches.map((batch) => [
+        batch._id.toString(),
+        batch,
+      ])
+    );
+
+    const scheduledStudentIds = new Set(
+      activeStudents
+        .filter((student) => {
+          const batch = activeBatchMap.get(
+            student.batchId.toString()
+          );
+
+          return (
+            batch &&
+            isScheduledClassDate(batch, dateRange.start)
+          );
+        })
+        .map((student) => student._id.toString())
+    );
+
+    const scheduledStudents = scheduledStudentIds.size;
+
+    if (batchId && scheduledStudents === 0 && totalStudents > 0) {
       return res.status(200).json({
         success: true,
         stats: {
-          totalStudents: 0,
+          totalStudents,
+          scheduledStudents: 0,
           presentToday: 0,
           absentToday: 0,
           leaveToday: 0,
           unmarkedStudents: 0,
           averageAttendance: 0,
+          dayType: "OFF",
+          isOffDay: true,
+        },
+      });
+    }
+
+    if (!totalStudents) {
+      return res.status(200).json({
+        success: true,
+        stats: {
+          totalStudents: 0,
+          scheduledStudents: 0,
+          presentToday: 0,
+          absentToday: 0,
+          leaveToday: 0,
+          unmarkedStudents: 0,
+          averageAttendance: 0,
+          dayType: "OFF",
+          isOffDay: true,
         },
       });
     }
@@ -763,7 +946,6 @@ if (batchId) {
       })
       .lean();
 
-    // One attendance record per active student, for their current batch.
     const uniqueAttendance = new Map();
 
     for (const record of attendanceRecords) {
@@ -773,7 +955,11 @@ if (batchId) {
       const attendanceBatchId = record.batchId.toString();
       const currentBatchId = currentBatchMap.get(studentId);
 
-      if (!currentBatchId || currentBatchId !== attendanceBatchId) {
+      if (
+        !currentBatchId ||
+        currentBatchId !== attendanceBatchId ||
+        !scheduledStudentIds.has(studentId)
+      ) {
         continue;
       }
 
@@ -811,14 +997,17 @@ if (batchId) {
       success: true,
       stats: {
         totalStudents,
+        scheduledStudents,
         presentToday,
         absentToday,
         leaveToday,
         unmarkedStudents: Math.max(
-          totalStudents - totalRecords,
+          scheduledStudents - totalRecords,
           0
         ),
         averageAttendance,
+        dayType: batchId ? "CLASS" : "MIXED",
+        isOffDay: scheduledStudents === 0,
       },
     });
   } catch (error) {
@@ -831,20 +1020,8 @@ if (batchId) {
   }
 };
 
-
-/* =====================================================
-   TEACHER - GET MY ASSIGNED BATCHES
-===================================================== */
-
 /* =====================================================
    ADMIN / TEACHER - GET ACCESSIBLE BATCHES
-
-   ADMIN:
-   Can see all active batches
-
-   TEACHER:
-   Can only see batches where teacher exists
-   in attendanceTeachers array
 ===================================================== */
 
 const getMyBatches = async (
@@ -853,31 +1030,20 @@ const getMyBatches = async (
 ) => {
   try {
     let filter = {
-  status: "ACTIVE",
-};
-
-    /* ===============================================
-       TEACHER:
-       ONLY ASSIGNED ATTENDANCE BATCHES
-    =============================================== */
+      status: "ACTIVE",
+    };
 
     if (req.user.role === "TEACHER") {
-  filter.$or = [
-    {
-      educator: req.user._id,
-    },
-    {
-      attendanceTeachers:
-        req.user._id,
-    },
-  ];
-}
-
-    /* ===============================================
-       ADMIN:
-       NO EXTRA FILTER
-       → ALL ACTIVE BATCHES
-    =============================================== */
+      filter.$or = [
+        {
+          educator: req.user._id,
+        },
+        {
+          attendanceTeachers:
+            req.user._id,
+        },
+      ];
+    }
 
     const batches =
       await Batch.find(filter)
@@ -889,6 +1055,8 @@ const getMyBatches = async (
           startTime
           endTime
           classDays
+          scheduleOverrides
+          startDate
           attendanceTeachers
           status
           `
@@ -898,10 +1066,6 @@ const getMyBatches = async (
           name: 1,
         })
         .lean();
-
-    /* ===============================================
-       FORMAT RESPONSE
-    =============================================== */
 
     const formattedBatches =
       batches.map(
@@ -929,6 +1093,14 @@ const getMyBatches = async (
           classDays:
             batch.classDays || [],
 
+          scheduleOverrides: (batch.scheduleOverrides || []).map((item) => ({
+            date: getDateKey(item.date),
+            status: item.status,
+            reason: item.reason || "",
+          })),
+
+          startDate: batch.startDate || null,
+
           status:
             batch.status || "ACTIVE",
         })
@@ -949,7 +1121,6 @@ const getMyBatches = async (
             batch.batchTiming
         ),
     });
-
   } catch (error) {
     console.error(
       "Get My Batches Error:",
@@ -995,14 +1166,12 @@ const getStudentsForAttendance =
         });
       }
 
-      /* RESOLVE BATCH */
-
       const batchValidation =
-  await getValidBatch(
-    batchId,
-    batchTiming,
-    true
-  );
+        await getValidBatch(
+          batchId,
+          batchTiming,
+          true
+        );
 
       if (!batchValidation.success) {
         return res.status(400).json({
@@ -1015,7 +1184,12 @@ const getStudentsForAttendance =
       const selectedBatch =
         batchValidation.batch;
 
-      /* CHECK ACCESS */
+      const dayType = getAttendanceDayType(
+        selectedBatch,
+        dateRange.start
+      );
+
+      const isOffDay = dayType === "OFF";
 
       const hasAccess =
         canManageBatchAttendance(
@@ -1031,8 +1205,6 @@ const getStudentsForAttendance =
         });
       }
 
-      /* GET STUDENTS */
-
       const students =
         await User.find({
           role: "STUDENT",
@@ -1046,8 +1218,6 @@ const getStudentsForAttendance =
             name: 1,
           })
           .lean();
-
-      /* GET ATTENDANCE RECORDS */
 
       const attendanceRecords =
         await Attendance.find({
@@ -1075,8 +1245,6 @@ const getStudentsForAttendance =
           })
           .lean();
 
-      /* ATTENDANCE MAP */
-
       const attendanceMap =
         new Map();
 
@@ -1089,49 +1257,64 @@ const getStudentsForAttendance =
         }
       );
 
-      /* EDIT META */
+      if (isOffDay) {
+        attendanceMap.clear();
+      }
 
-      const attendanceMeta =
-        getAttendanceEditMeta(
-          attendanceRecords,
-          req
-        );
-// APPROVED LEAVE DATE CHECK
-const approvedLeaves = await LeaveRequest.find({
-  batchId: selectedBatch._id,
-  status: "APPROVED",
-  attendanceMarkedDates: {
-    $gte: dateRange.start,
-    $lt: dateRange.end,
-  },
-  studentId: {
-    $in: students.map((student) => student._id),
-  },
-})
-  .select("studentId")
-  .lean();
+      const attendanceMeta = isOffDay
+        ? {
+            isMarked: false,
+            markedBy: null,
+            markedAt: null,
+            editableUntil: null,
+            isOwner: false,
+            isLocked: false,
+            canEdit: false,
+          }
+        : getAttendanceEditMeta(
+            attendanceRecords,
+            req
+          );
 
-const approvedLeaveStudentIds = new Set(
-  approvedLeaves.map((leave) =>
-    leave.studentId.toString()
-  )
-);
-      /* FORMAT STUDENTS */
-const formattedStudents = students.map((student) => {
-  const studentId = student._id.toString();
+      const approvedLeaves = await LeaveRequest.find({
+        batchId: selectedBatch._id,
+        status: "APPROVED",
+        attendanceMarkedDates: {
+          $gte: dateRange.start,
+          $lt: dateRange.end,
+        },
+        studentId: {
+          $in: students.map((student) => student._id),
+        },
+      })
+        .select("studentId")
+        .lean();
 
-  return {
-    ...student,
+      const approvedLeaveStudentIds = new Set(
+        approvedLeaves.map((leave) =>
+          leave.studentId.toString()
+        )
+      );
 
-    batchTiming: selectedBatch.batchTiming || "",
+      const formattedStudents = students.map((student) => {
+        const studentId = student._id.toString();
 
-    attendanceStatus:
-      attendanceMap.get(studentId) || null,
+        return {
+          ...student,
 
-    isApprovedLeave:
-      approvedLeaveStudentIds.has(studentId),
-  };
-});
+          batchTiming: selectedBatch.batchTiming || "",
+
+          attendanceStatus:
+            attendanceMap.get(studentId) || null,
+
+          dayType,
+
+          isOffDay,
+
+          isApprovedLeave:
+            approvedLeaveStudentIds.has(studentId),
+        };
+      });
 
       return res.status(200).json({
         success: true,
@@ -1156,7 +1339,23 @@ const formattedStudents = students.map((student) => {
             formatBatchTiming(
               selectedBatch
             ),
+
+          classDays: selectedBatch.classDays || [],
+
+          dayType,
+
+          isOffDay,
+
+          scheduleOverrides: (selectedBatch.scheduleOverrides || []).map((item) => ({
+            date: getDateKey(item.date),
+            status: item.status,
+            reason: item.reason || "",
+          })),
         },
+
+        dayType,
+
+        isOffDay,
 
         count:
           formattedStudents.length,
@@ -1164,7 +1363,6 @@ const formattedStudents = students.map((student) => {
         students:
           formattedStudents,
       });
-
     } catch (error) {
       console.error(
         "Get Attendance Students Error:",
@@ -1183,12 +1381,11 @@ const formattedStudents = students.map((student) => {
    MARK BULK ATTENDANCE
 
    RULES:
-
-1. Admin can mark/edit anytime
-2. Only assigned teachers can mark attendance
-3. First teacher becomes attendance owner
-4. Original teacher can edit within 12 hours
-5. Other teachers cannot edit
+   1. Admin can mark/edit anytime
+   2. Only assigned teachers can mark attendance
+   3. First teacher becomes attendance owner
+   4. Admin can edit anytime
+   5. Assigned teachers can edit within 96 hours
 ===================================================== */
 
 const markAttendance =
@@ -1202,8 +1399,6 @@ const markAttendance =
         studentId,
         status,
       } = req.body;
-
-      /* DATE VALIDATION */
 
       if (!date) {
         return res.status(400).json({
@@ -1223,8 +1418,6 @@ const markAttendance =
         });
       }
 
-      /* RESOLVE BATCH */
-
       const batchValidation =
         await getValidBatch(
           batchId,
@@ -1242,7 +1435,20 @@ const markAttendance =
       const selectedBatch =
         batchValidation.batch;
 
-      /* CHECK ACCESS */
+      // Do not allow attendance on an OFF date.
+      const dayType = getAttendanceDayType(
+        selectedBatch,
+        dateRange.start
+      );
+
+      if (dayType !== "CLASS") {
+        return res.status(409).json({
+          success: false,
+          code: "ATTENDANCE_OFF_DAY",
+          message:
+            "Attendance cannot be marked because this batch is OFF on the selected date.",
+        });
+      }
 
       const hasAccess =
         canManageBatchAttendance(
@@ -1257,8 +1463,6 @@ const markAttendance =
             "You are not assigned to mark attendance for this batch",
         });
       }
-
-      /* LEGACY SINGLE ATTENDANCE */
 
       let attendanceData =
         attendance;
@@ -1291,8 +1495,6 @@ const markAttendance =
         });
       }
 
-      /* NORMALIZE */
-
       const normalizedAttendance =
         attendanceData.map(
           (item) => ({
@@ -1303,8 +1505,6 @@ const markAttendance =
               item.status?.toUpperCase(),
           })
         );
-
-      /* DUPLICATE VALIDATION */
 
       const uniqueStudentIds =
         new Set(
@@ -1325,8 +1525,6 @@ const markAttendance =
         });
       }
 
-      /* RECORD VALIDATION */
-
       const invalidRecord =
         normalizedAttendance.find(
           (item) =>
@@ -1334,11 +1532,11 @@ const markAttendance =
             !isValidObjectId(
               item.studentId
             ) ||
-           ![
-  "PRESENT",
-  "ABSENT",
-  "LEAVE",
-].includes(item.status)
+            ![
+              "PRESENT",
+              "ABSENT",
+              "LEAVE",
+            ].includes(item.status)
         );
 
       if (invalidRecord) {
@@ -1354,8 +1552,6 @@ const markAttendance =
           (item) =>
             item.studentId
         );
-
-      /* VERIFY STUDENTS */
 
       const students =
         await User.find({
@@ -1382,104 +1578,100 @@ const markAttendance =
           message:
             "One or more students do not belong to this batch",
         });
-
       }
-      // PREVENT TEACHERS FROM CHANGING APPROVED LEAVES
-if (req.user.role === "TEACHER") {
-  const approvedLeaves = await LeaveRequest.find({
-    batchId: selectedBatch._id,
-    status: "APPROVED",
-    attendanceMarkedDates: {
-      $gte: dateRange.start,
-      $lt: dateRange.end,
-    },
-    studentId: {
-      $in: studentIds,
-    },
-  })
-    .select("studentId")
-    .lean();
 
-  const protectedStudentIds = new Set(
-    approvedLeaves.map((leave) =>
-      leave.studentId.toString()
-    )
-  );
+      // Prevent teachers from changing approved leaves.
+      if (req.user.role === "TEACHER") {
+        const approvedLeaves = await LeaveRequest.find({
+          batchId: selectedBatch._id,
+          status: "APPROVED",
+          attendanceMarkedDates: {
+            $gte: dateRange.start,
+            $lt: dateRange.end,
+          },
+          studentId: {
+            $in: studentIds,
+          },
+        })
+          .select("studentId")
+          .lean();
 
-  const invalidChange = normalizedAttendance.some(
-    (item) =>
-      protectedStudentIds.has(item.studentId.toString()) &&
-      item.status !== "LEAVE"
-  );
+        const protectedStudentIds = new Set(
+          approvedLeaves.map((leave) =>
+            leave.studentId.toString()
+          )
+        );
 
-  if (invalidChange) {
-    return res.status(403).json({
-      success: false,
-      message:
-        "Approved leave cannot be changed by teachers. Only admin can edit it.",
-    });
-  }
+        const invalidChange = normalizedAttendance.some(
+          (item) =>
+            protectedStudentIds.has(item.studentId.toString()) &&
+            item.status !== "LEAVE"
+        );
 
-  const manualLeave = normalizedAttendance.some(
-    (item) => item.status === "LEAVE"
-  );
+        if (invalidChange) {
+          return res.status(403).json({
+            success: false,
+            message:
+              "Approved leave cannot be changed by teachers. Only admin can edit it.",
+          });
+        }
 
-  if (manualLeave) {
-    const approvedIds = new Set(
-      approvedLeaves.map((leave) =>
-        leave.studentId.toString()
-      )
-    );
+        const manualLeave = normalizedAttendance.some(
+          (item) => item.status === "LEAVE"
+        );
 
-    const unauthorizedLeave = normalizedAttendance.some(
-      (item) =>
-        item.status === "LEAVE" &&
-        !approvedIds.has(item.studentId.toString())
-    );
+        if (manualLeave) {
+          const approvedIds = new Set(
+            approvedLeaves.map((leave) =>
+              leave.studentId.toString()
+            )
+          );
 
-    if (unauthorizedLeave) {
-      return res.status(403).json({
-        success: false,
-        message:
-          "Teachers cannot manually mark leave. Leave must be approved by admin.",
-      });
-    }
-  }
-}
+          const unauthorizedLeave = normalizedAttendance.some(
+            (item) =>
+              item.status === "LEAVE" &&
+              !approvedIds.has(item.studentId.toString())
+          );
+
+          if (unauthorizedLeave) {
+            return res.status(403).json({
+              success: false,
+              message:
+                "Teachers cannot manually mark leave. Leave must be approved by admin.",
+            });
+          }
+        }
+      }
+
       const totalActiveStudents =
-  await User.countDocuments({
-    role: "STUDENT",
-    batchId: selectedBatch._id,
-    isActive: true,
-  });
+        await User.countDocuments({
+          role: "STUDENT",
+          batchId: selectedBatch._id,
+          isActive: true,
+        });
 
-if (
-  normalizedAttendance.length !==
-  totalActiveStudents
-) {
-  return res.status(400).json({
-    success: false,
-    message:
-      `Attendance must be submitted for all ${totalActiveStudents} active students`,
-  });
-}
+      if (
+        normalizedAttendance.length !==
+        totalActiveStudents
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            `Attendance must be submitted for all ${totalActiveStudents} active students`,
+        });
+      }
 
-
-      /* ===============================================
-         CHECK EXISTING ATTENDANCE
-      =============================================== */
-
-    const existingAttendance =
-  await Attendance.find({
-    batchId: selectedBatch._id,
-    status: {
-      $in: ["PRESENT", "ABSENT", "LEAVE"],
-    },
-    date: {
-      $gte: dateRange.start,
-      $lt: dateRange.end,
-    },
-  })
+      const existingAttendance =
+        await Attendance.find({
+          batchId: selectedBatch._id,
+          status: {
+            $in: ["PRESENT", "ABSENT", "LEAVE"],
+          },
+          date: {
+            $gte: dateRange.start,
+            $lt: dateRange.end,
+          },
+        })
           .select(
             "markedBy markedAt createdAt"
           )
@@ -1490,28 +1682,38 @@ if (
           .lean();
 
       
-
-      /* ===============================================
-         CHECK OWNERSHIP + LOCK
-      =============================================== */
-
-      /* ===============================================
-   CHECK ATTENDANCE EDIT WINDOW
-   Admin can edit anytime.
-   Assigned teachers can edit within 96 hours.
-=============================================== */
-
 const isAdmin = req.user.role === "ADMIN";
 
 if (existingAttendance.length > 0 && !isAdmin) {
   const originalRecord = existingAttendance[0];
 
+  // Only the original teacher can edit attendance.
+  const originalTeacherId =
+    originalRecord.markedBy?.toString();
+
+  const currentTeacherId =
+    req.user._id.toString();
+
+  if (originalTeacherId !== currentTeacherId) {
+    return res.status(403).json({
+      success: false,
+      message:
+        "Only the teacher who originally marked this attendance can edit it.",
+    });
+  }
+
+  // Original teacher can edit within 96 hours.
   const originalMarkedAt =
-    originalRecord.markedAt || originalRecord.createdAt;
+    originalRecord.markedAt ||
+    originalRecord.createdAt;
 
-  const editableUntil = getEditableUntil(originalMarkedAt);
+  const editableUntil =
+    getEditableUntil(originalMarkedAt);
 
-  if (editableUntil && new Date() >= editableUntil) {
+  if (
+    !editableUntil ||
+    new Date() >= editableUntil
+  ) {
     return res.status(403).json({
       success: false,
       message:
@@ -1519,48 +1721,44 @@ if (existingAttendance.length > 0 && !isAdmin) {
     });
   }
 }
-      /* ===============================================
-         BULK UPSERT
-      =============================================== */
+
 
       const markTime =
         new Date();
 
-    const operations = normalizedAttendance.map((item) => {
-  return {
-    updateOne: {
-      filter: {
-        studentId: item.studentId,
-        batchId: selectedBatch._id,
-        date: dateRange.start,
-      },
+      const operations = normalizedAttendance.map((item) => {
+        return {
+          updateOne: {
+            filter: {
+              studentId: item.studentId,
+              batchId: selectedBatch._id,
+              date: dateRange.start,
+            },
 
-      update: {
-        $set: {
-          studentId: item.studentId,
-          batchId: selectedBatch._id,
-          batchTiming: selectedBatch.batchTiming || "",
-          date: dateRange.start,
-          status: item.status,
-        },
+            update: {
+              $set: {
+                studentId: item.studentId,
+                batchId: selectedBatch._id,
+                batchTiming: selectedBatch.batchTiming || "",
+                date: dateRange.start,
+                status: item.status,
+              },
 
-        $setOnInsert: {
-          markedBy: req.user._id,
-          markedAt: markTime,
-        },
-      },
+              $setOnInsert: {
+                markedBy: req.user._id,
+                markedAt: markTime,
+              },
+            },
 
-      upsert: true,
-    },
-  };
-});
+            upsert: true,
+          },
+        };
+      });
 
       const result =
         await Attendance.bulkWrite(
           operations
         );
-
-      /* EDIT TIME */
 
       const baseMarkedAt =
         existingAttendance.length > 0
@@ -1601,7 +1799,6 @@ if (existingAttendance.length > 0 && !isAdmin) {
 
         editableUntil,
       });
-
     } catch (error) {
       console.error(
         "Mark Attendance Error:",
@@ -1619,20 +1816,9 @@ if (existingAttendance.length > 0 && !isAdmin) {
 /* =====================================================
    STUDENT - GET OWN ATTENDANCE
 ===================================================== */
-/* =====================================================
-   STUDENT - GET OWN ATTENDANCE
-===================================================== */
 
 const getMyAttendance = async (req, res) => {
   try {
-    /* =================================================
-       GET STUDENT WITH ASSIGNED BATCH
-
-       Important:
-       Batch information should come from student's
-       canonical batchId, NOT attendance records.
-    ================================================= */
-
     const student = await User.findById(req.user._id)
       .select(
         "name email batchId batchTiming courseId teacherId"
@@ -1640,7 +1826,7 @@ const getMyAttendance = async (req, res) => {
       .populate({
         path: "batchId",
         select:
-          "name code batchTiming startTime endTime status",
+          "name code batchTiming startTime endTime status classDays scheduleOverrides startDate",
       })
       .lean();
 
@@ -1651,54 +1837,57 @@ const getMyAttendance = async (req, res) => {
       });
     }
 
-    /* =================================================
-       GET STUDENT ATTENDANCE
-    ================================================= */
+   
+const attendanceRecords = await Attendance.find({
+  studentId: req.user._id,
+})
+  .populate({
+    path: "batchId",
+    select:
+      "name code batchTiming startTime endTime classDays scheduleOverrides startDate",
+  })
+  .sort({
+    date: -1,
+    markedAt: -1,
+    createdAt: -1,
+    _id: -1,
+  })
+  .lean();
 
-    const attendanceRecords = await Attendance.find({
-      studentId: req.user._id,
-    })
-      .populate({
-        path: "batchId",
-        select:
-          "name code batchTiming startTime endTime",
-      })
-      .sort({
-        date: -1,
-      })
-      .lean();
+// Remove legacy duplicate records.
 
-    /* =================================================
-       ATTENDANCE STATS
-    ================================================= */
+// Collect unique historical batches from attendance records.
+const attendanceBatches = [
+  ...new Map(
+    attendanceRecords
+      .filter((record) => record.batchId)
+      .map((record) => [
+        String(record.batchId._id),
+        record.batchId,
+      ])
+  ).values(),
+];
 
+// Centralized attendance calculation.
+const attendanceStats = calculateAttendance(
+  attendanceRecords,
+  attendanceBatches
+);
 
+// Use centralized valid records.
+const validAttendanceRecords =
+  attendanceStats.records;
 
-   const presentClasses = attendanceRecords.filter(
-  (record) => record.status === "PRESENT"
-).length;
+const presentClasses = attendanceStats.present;
 
-const absentClasses = attendanceRecords.filter(
-  (record) => record.status === "ABSENT"
-).length;
+const absentClasses = attendanceStats.absent;
 
-const leaveClasses = attendanceRecords.filter(
-  (record) => record.status === "LEAVE"
-).length;
+const leaveClasses = attendanceStats.leave;
 
-
-// Leave is counted as a missed class for attendance percentage.
-const totalClasses =
-  presentClasses + absentClasses + leaveClasses;
+const totalClasses = attendanceStats.total;
 
 const attendancePercentage =
-  totalClasses > 0
-    ? Math.round((presentClasses / totalClasses) * 100)
-    : 0;
-
-    /* =================================================
-       FORMAT STUDENT BATCH
-    ================================================= */
+  attendanceStats.percentage;
 
     const assignedBatch = student.batchId
       ? {
@@ -1723,15 +1912,19 @@ const attendancePercentage =
 
           status:
             student.batchId.status || "",
+
+          classDays: student.batchId.classDays || [],
+
+          scheduleOverrides: (student.batchId.scheduleOverrides || []).map((item) => ({
+            date: getDateKey(item.date),
+            status: item.status,
+            reason: item.reason || "",
+          })),
         }
       : null;
 
-    /* =================================================
-       FORMAT ATTENDANCE RECORDS
-    ================================================= */
-
     const formattedAttendance =
-      attendanceRecords.map((record) => ({
+      validAttendanceRecords.map((record) => ({
         ...record,
 
         batch: record.batchId
@@ -1755,14 +1948,8 @@ const attendancePercentage =
           : null,
       }));
 
-    /* =================================================
-       RESPONSE
-    ================================================= */
-
     return res.status(200).json({
       success: true,
-
-      /* STUDENT INFORMATION */
 
       student: {
         _id: student._id,
@@ -1781,11 +1968,7 @@ const attendancePercentage =
           student.teacherId || null,
       },
 
-      /* CANONICAL BATCH INFORMATION */
-
       batch: assignedBatch,
-
-      /* ATTENDANCE STATISTICS */
 
       stats: {
         totalClasses,
@@ -1793,14 +1976,13 @@ const attendancePercentage =
         presentClasses,
 
         absentClasses,
-          leaveClasses,
+
+        leaveClasses,
 
         attendancePercentage,
 
         requiredAttendance: 90,
       },
-
-      /* ATTENDANCE HISTORY */
 
       attendance: formattedAttendance,
     });
@@ -1818,415 +2000,297 @@ const attendancePercentage =
   }
 };
 
+
 /* =====================================================
    ADMIN / TEACHER - GET ATTENDANCE REPORT
-
    DATE RANGE + BATCH WISE
-
-   ADMIN:
-   Can access every batch
-
-   TEACHER:
-   Can access only assigned batches
 ===================================================== */
 
-const getAttendanceReport =
-  async (req, res) => {
-    try {
-      const {
-        batchId,
-        batchTiming,
-        startDate,
-        endDate,
-      } = req.query;
-
-      /* VALIDATE DATES */
-
-      if (!startDate || !endDate) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Start date and end date are required",
-        });
-      }
-
-      const start =
-        new Date(startDate);
-
-      const end =
-        new Date(endDate);
-
-      if (
-        Number.isNaN(start.getTime()) ||
-        Number.isNaN(end.getTime())
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Invalid date format",
-        });
-      }
-
-      start.setHours(
-        0,
-        0,
-        0,
-        0
-      );
-
-      end.setHours(
-        23,
-        59,
-        59,
-        999
-      );
-
-      if (start > end) {
-        return res.status(400).json({
-          success: false,
-          message:
-            "Start date cannot be greater than end date",
-        });
-      }
-
-      /* RESOLVE BATCH */
-
-      const batchValidation =
-        await getValidBatch(
-          batchId,
-          batchTiming,
-          false
-        );
-
-      if (!batchValidation.success) {
-        return res.status(400).json({
-          success: false,
-          message:
-            batchValidation.message,
-        });
-      }
-
-      const batch =
-        batchValidation.batch;
-
-      /* CHECK ACCESS */
-
-      const hasAccess =
-        canManageBatchAttendance(
-          batch,
-          req.user
-        );
-
-      if (!hasAccess) {
-        return res.status(403).json({
-          success: false,
-          message:
-            "You are not authorized to view attendance for this batch",
-        });
-      }
-
-      /* GET ALL ACTIVE STUDENTS */
-
-      const students =
-        await User.find({
-          role: "STUDENT",
-          batchId: batch._id,
-          isActive: true,
-        })
-          .select(
-            "name email phone avatar"
-          )
-          .sort({
-            name: 1,
-          })
-          .lean();
-
-      /* GET ATTENDANCE RECORDS */
-
-      const attendanceRecords =
-        await Attendance.find({
-          batchId:
-            batch._id,
-
-          date: {
-            $gte: start,
-            $lte: end,
-          },
-        })
-          .select(
-            "studentId status date"
-          )
-          .lean();
-
-      /* UNIQUE CLASS DAYS */
-
-      const uniqueClassDates =
-        new Set();
-
-      attendanceRecords.forEach(
-        (record) => {
-          if (record.date) {
-            const recordDate = new Date(record.date);
-
-const dateKey =
-  `${recordDate.getFullYear()}-${String(
-    recordDate.getMonth() + 1
-  ).padStart(2, "0")}-${String(
-    recordDate.getDate()
-  ).padStart(2, "0")}`;
-
-            uniqueClassDates.add(
-              dateKey
-            );
-          }
-        }
-      );
-
-      const totalClasses =
-        uniqueClassDates.size;
-
-      /* STUDENT ATTENDANCE MAP */
-
-      const attendanceMap =
-        new Map();
-
-      attendanceRecords.forEach(
-        (record) => {
-          const studentId =
-            record.studentId.toString();
-
-          if (
-            !attendanceMap.has(
-              studentId
-            )
-          ) {
-          attendanceMap.set(
-  studentId,
-  {
-    present: 0,
-    absent: 0,
-    leave: 0,
-    total: 0,
-  }
-);
-          }
-
-          const studentStats =
-            attendanceMap.get(
-              studentId
-            );
-
-          studentStats.total += 1;
-
-          if (
-            record.status === "PRESENT"
-          ) {
-            studentStats.present += 1;
-          }
-
-          if (
-            record.status === "ABSENT"
-          ) {
-            studentStats.absent += 1;
-          }
-          if (
-  record.status === "LEAVE"
-) {
-  studentStats.leave += 1;
-}
-        }
-      );
-
-      /* CREATE STUDENT REPORT */
-
-      const studentReports =
-        students.map(
-          (student) => {
-           const stats =
-  attendanceMap.get(
-    student._id.toString()
-  ) || {
-    present: 0,
-    absent: 0,
-    leave: 0,
-    total: 0,
-  };
-
-     const eligibleClasses =
-  stats.present + stats.absent + (stats.leave || 0);
-
-const percentage =
-  eligibleClasses > 0
-    ? Number(
-        (
-          (stats.present / eligibleClasses) *
-          100
-        ).toFixed(2)
-      )
-    : 0;
-
-            return {
-              student: {
-                _id:
-                  student._id,
-
-                name:
-                  student.name,
-
-                email:
-                  student.email,
-
-                phone:
-                  student.phone,
-
-                avatar:
-                  student.avatar,
-              },
-
-              totalClasses,
-
-              present:
-                stats.present,
-
-              absent:
-                stats.absent,
-                leave:
-  stats.leave || 0,
-
-              percentage,
-            };
-          }
-        );
-
-      /* SORT BY ATTENDANCE */
-
-      studentReports.sort(
-        (a, b) => {
-          if (
-            b.percentage !==
-            a.percentage
-          ) {
-            return (
-              b.percentage -
-              a.percentage
-            );
-          }
-
-          return a.student.name.localeCompare(
-            b.student.name
-          );
-        }
-      );
-
-      /* REPORT SUMMARY */
-
-      const totalStudents =
-        studentReports.length;
-
-      const students100 =
-        studentReports.filter(
-          (student) =>
-            student.percentage === 100
-        ).length;
-
-      const students90Plus =
-        studentReports.filter(
-          (student) =>
-            student.percentage >= 90
-        ).length;
-
-     const below90 =
-  studentReports.filter(
-    (student) =>
-      student.percentage < 90
-  ).length;
-
-     // Total Present Classes
-const totalPresent =
-  studentReports.reduce(
-    (sum, student) =>
-      sum + student.present,
-    0
-  );
-
-// Total Eligible Classes (Present + Absent)
-// Total Eligible Classes (Present + Absent + Leave)
-const totalEligibleAttendance =
-  studentReports.reduce(
-    (sum, student) =>
-      sum +
-      student.present +
-      student.absent +
-      (student.leave || 0),
-    0
-  );
-
-// Batch Average Attendance
-const batchAverageAttendance =
-  totalEligibleAttendance > 0
-    ? Number(
-        (
-          (totalPresent /
-            totalEligibleAttendance) *
-          100
-        ).toFixed(2)
-      )
-    : 0;
-      /* RESPONSE */
-
-      return res.status(200).json({
-        success: true,
-
-        report: {
-          batch: {
-            _id: batch._id,
-
-            name:
-              batch.name || "",
-
-            code:
-              batch.code || "",
-
-            batchTiming:
-              batch.batchTiming || "",
-
-            displayTiming:
-              formatBatchTiming(batch),
-          },
-
-          dateRange: {
-            startDate: start,
-            endDate: end,
-          },
-
-          summary: {
-            totalStudents,
-            totalClasses,
-            totalPresent,
-            students100,
-          students90Plus,
-below90,
-            batchAverageAttendance,
-          },
-
-          students:
-            studentReports,
-        },
-      });
-
-    } catch (error) {
-      console.error(
-        "Get Attendance Report Error:",
-        error
-      );
-
-      return res.status(500).json({
+const getAttendanceReport = async (req, res) => {
+  try {
+    const {
+      batchId,
+      batchTiming,
+      startDate,
+      endDate,
+    } = req.query;
+
+    if (!startDate || !endDate) {
+      return res.status(400).json({
         success: false,
-        message:
-          "Unable to generate attendance report",
+        message: "Start date and end date are required",
       });
     }
-  };
+
+    const startRange = getDateRange(startDate);
+    const endRange = getDateRange(endDate);
+
+    if (!startRange || !endRange) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid date format",
+      });
+    }
+
+    const start = startRange.start;
+
+    // Inclusive end of the selected Indian calendar date.
+    const end = new Date(
+      endRange.end.getTime() - 1
+    );
+
+    if (startRange.start > endRange.start) {
+      return res.status(400).json({
+        success: false,
+        message: "Start date cannot be greater than end date",
+      });
+    }
+
+    const batchValidation = await getValidBatch(
+      batchId,
+      batchTiming,
+      false
+    );
+
+    if (!batchValidation.success) {
+      return res.status(400).json({
+        success: false,
+        message: batchValidation.message,
+      });
+    }
+
+    const batch = batchValidation.batch;
+
+    const hasAccess = canManageBatchAttendance(
+      batch,
+      req.user
+    );
+
+    if (!hasAccess) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "You are not authorized to view attendance for this batch",
+      });
+    }
+
+    const students = await User.find({
+      role: "STUDENT",
+      batchId: batch._id,
+      isActive: true,
+    })
+      .select("name email phone avatar")
+      .sort({
+        name: 1,
+      })
+      .lean();
+
+    const attendanceRecords = await Attendance.find({
+      batchId: batch._id,
+      date: {
+        $gte: start,
+        $lte: end,
+      },
+    })
+      .select("studentId status date markedAt")
+      .sort({
+        date: 1,
+        markedAt: 1,
+        _id: 1,
+      })
+      .lean();
+
+    // Calculate scheduled class dates, including Admin overrides.
+    const scheduledDateKeys = new Set();
+    const cursor = new Date(start);
+
+    while (cursor <= end) {
+      if (isScheduledClassDate(batch, cursor)) {
+        scheduledDateKeys.add(getDateKey(cursor));
+      }
+
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+
+    // Keep records only from scheduled CLASS dates.
+    const validAttendanceRecords = attendanceRecords.filter(
+      (record) =>
+        record.studentId &&
+        record.date &&
+        scheduledDateKeys.has(getDateKey(record.date))
+    );
+
+    const totalClasses = scheduledDateKeys.size;
+
+    // Remove duplicate records.
+    // Keep latest markedAt record for each student and date.
+    const uniqueAttendanceMap = new Map();
+
+    validAttendanceRecords.forEach((record) => {
+      const studentId = record.studentId.toString();
+      const dateKey = getDateKey(record.date);
+      const uniqueKey = `${studentId}_${dateKey}`;
+
+      const existingRecord = uniqueAttendanceMap.get(
+        uniqueKey
+      );
+
+      if (!existingRecord) {
+        uniqueAttendanceMap.set(uniqueKey, record);
+        return;
+      }
+
+      const existingTime = new Date(
+        existingRecord.markedAt || existingRecord.date
+      ).getTime();
+
+      const currentTime = new Date(
+        record.markedAt || record.date
+      ).getTime();
+
+      if (currentTime >= existingTime) {
+        uniqueAttendanceMap.set(uniqueKey, record);
+      }
+    });
+
+    // Centralized attendance calculation for every student.
+    const attendanceMap = new Map();
+
+    for (const student of students) {
+      const studentId = student._id.toString();
+
+      const studentRecords = Array.from(
+        uniqueAttendanceMap.values()
+      )
+        .filter(
+          (record) =>
+            record.studentId.toString() === studentId
+        )
+        .map((record) => ({
+          ...record,
+          batchId: batch._id,
+        }));
+
+      const stats = calculateAttendance(
+        studentRecords,
+        [batch]
+      );
+
+      attendanceMap.set(studentId, stats);
+    }
+
+    const studentReports = students.map((student) => {
+      const stats = attendanceMap.get(
+        student._id.toString()
+      );
+
+      return {
+        student: {
+          _id: student._id,
+          name: student.name,
+          email: student.email,
+          phone: student.phone,
+          avatar: student.avatar,
+        },
+
+        totalClasses,
+
+        present: stats.present,
+        absent: stats.absent,
+        leave: stats.leave,
+        percentage: stats.percentage,
+      };
+    });
+
+    studentReports.sort((a, b) => {
+      if (b.percentage !== a.percentage) {
+        return b.percentage - a.percentage;
+      }
+
+      return (a.student.name || "").localeCompare(
+        b.student.name || ""
+      );
+    });
+
+    const totalStudents = studentReports.length;
+
+    const students100 = studentReports.filter(
+      (student) => student.percentage === 100
+    ).length;
+
+    const students90Plus = studentReports.filter(
+      (student) => student.percentage >= 90
+    ).length;
+
+    const below90 = studentReports.filter(
+      (student) => student.percentage < 90
+    ).length;
+
+    const totalPresent = studentReports.reduce(
+      (sum, student) => sum + student.present,
+      0
+    );
+
+    const totalEligibleAttendance = studentReports.reduce(
+      (sum, student) =>
+        sum +
+        student.present +
+        student.absent +
+        student.leave,
+      0
+    );
+
+    const batchAverageAttendance =
+      totalEligibleAttendance > 0
+        ? Math.round(
+            (totalPresent / totalEligibleAttendance) * 100
+          )
+        : 0;
+
+    return res.status(200).json({
+      success: true,
+
+      report: {
+        batch: {
+          _id: batch._id,
+          name: batch.name || "",
+          code: batch.code || "",
+          batchTiming: batch.batchTiming || "",
+          displayTiming: formatBatchTiming(batch),
+        },
+
+        dateRange: {
+          startDate: start,
+          endDate: end,
+        },
+
+        summary: {
+          totalStudents,
+          totalClasses,
+          scheduledClassDates: Array.from(scheduledDateKeys),
+          totalPresent,
+          students100,
+          students90Plus,
+          below90,
+          batchAverageAttendance,
+        },
+
+        students: studentReports,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Get Attendance Report Error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to generate attendance report",
+    });
+  }
+};
+
 
 /* =====================================================
    ADMIN - EXPORT ATTENDANCE BY DATE RANGE
@@ -2234,7 +2298,11 @@ below90,
 
 const exportAttendance = async (req, res) => {
   try {
-    const { startDate, endDate, batchId } = req.query;
+    const {
+      startDate,
+      endDate,
+      batchId,
+    } = req.query;
 
     if (!startDate || !endDate) {
       return res.status(400).json({
@@ -2267,7 +2335,6 @@ const exportAttendance = async (req, res) => {
       },
     };
 
-    // Optional batch filter
     if (batchId && batchId !== "All") {
       if (!mongoose.Types.ObjectId.isValid(batchId)) {
         return res.status(400).json({
@@ -2283,12 +2350,60 @@ const exportAttendance = async (req, res) => {
       .populate("studentId", "name email")
       .populate(
         "batchId",
-        "name code batchTiming startTime endTime"
+        "name code batchTiming startTime endTime classDays scheduleOverrides startDate"
       )
-      .sort({ date: 1 })
+      .sort({
+        date: 1,
+      })
       .lean();
 
-    const exportRecords = records.map((record) => ({
+    // Exclude records belonging to OFF dates.
+    const validExportRecords = records.filter(
+      (record) =>
+        record.studentId &&
+        record.batchId &&
+        record.date &&
+        isScheduledClassDate(record.batchId, record.date)
+    );
+
+    // Remove legacy duplicate entries.
+    // One record per student + batch + date.
+    // Latest markedAt record is retained.
+    const uniqueExportMap = new Map();
+
+    validExportRecords.forEach((record) => {
+      const studentId = record.studentId._id.toString();
+      const currentBatchId = record.batchId._id.toString();
+      const dateKey = getDateKey(record.date);
+
+      const uniqueKey =
+        `${studentId}_${currentBatchId}_${dateKey}`;
+
+      const existingRecord = uniqueExportMap.get(
+        uniqueKey
+      );
+
+      if (!existingRecord) {
+        uniqueExportMap.set(uniqueKey, record);
+        return;
+      }
+
+      const existingTime = new Date(
+        existingRecord.markedAt || existingRecord.date
+      ).getTime();
+
+      const currentTime = new Date(
+        record.markedAt || record.date
+      ).getTime();
+
+      if (currentTime >= existingTime) {
+        uniqueExportMap.set(uniqueKey, record);
+      }
+    });
+
+    const exportRecords = Array.from(
+      uniqueExportMap.values()
+    ).map((record) => ({
       studentName: record.studentId?.name || "",
       email: record.studentId?.email || "",
       batchName: record.batchId?.name || "",
@@ -2302,9 +2417,11 @@ const exportAttendance = async (req, res) => {
       totalRecords: exportRecords.length,
       records: exportRecords,
     });
-
   } catch (error) {
-    console.error("Export Attendance Error:", error);
+    console.error(
+      "Export Attendance Error:",
+      error
+    );
 
     return res.status(500).json({
       success: false,
@@ -2313,17 +2430,219 @@ const exportAttendance = async (req, res) => {
   }
 };
 
+
+/* =====================================================
+   ADMIN - UPDATE INDIVIDUAL ATTENDANCE
+===================================================== */
+
+
+/* =====================================================
+   ADMIN - UPDATE INDIVIDUAL ATTENDANCE
+
+   SECURITY:
+   1. Admin only
+   2. Student must exist
+   3. Batch must exist
+   4. Attendance references must be valid
+   5. OFF dates cannot be edited
+   6. Student ID and Batch ID cannot be changed
+   7. Original markedBy and markedAt preserved
+===================================================== */
+
+const updateSingleAttendance = async (req, res) => {
+  try {
+    const {
+      id,
+    } = req.params;
+
+    const {
+      status,
+    } = req.body;
+
+    // 1. ADMIN ONLY - Controller-level protection
+    if (req.user?.role !== "ADMIN") {
+      return res.status(403).json({
+        success: false,
+        message: "Only admin can update individual attendance.",
+      });
+    }
+
+    // 2. Validate attendance ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance record ID.",
+      });
+    }
+
+    // 3. Validate attendance status
+    const normalizedStatus = String(status || "")
+      .trim()
+      .toUpperCase();
+
+    if (
+      !["PRESENT", "ABSENT", "LEAVE"].includes(
+        normalizedStatus
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance status.",
+      });
+    }
+
+    // 4. Find existing attendance
+    const record = await Attendance.findById(id);
+
+    if (!record) {
+      return res.status(404).json({
+        success: false,
+        message: "Attendance record not found.",
+      });
+    }
+
+    // 5. Validate referenced IDs
+    if (
+      !record.studentId ||
+      !record.batchId ||
+      !mongoose.Types.ObjectId.isValid(record.studentId) ||
+      !mongoose.Types.ObjectId.isValid(record.batchId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Attendance record has invalid student or batch reference.",
+      });
+    }
+
+    // 6. Verify student exists
+    const student = await User.findOne({
+      _id: record.studentId,
+      role: "STUDENT",
+    })
+      .select("_id name batchId isActive")
+      .lean();
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: "Associated student not found.",
+      });
+    }
+
+    // 7. Verify associated batch exists
+    const batch = await Batch.findById(
+      record.batchId
+    ).lean();
+
+    if (!batch) {
+      return res.status(404).json({
+        success: false,
+        message: "Associated batch not found.",
+      });
+    }
+
+    // 8. Validate attendance date
+    if (
+      !record.date ||
+      Number.isNaN(new Date(record.date).getTime())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid attendance date.",
+      });
+    }
+
+    // 9. Prevent editing attendance on OFF dates
+    const dayType = getAttendanceDayType(
+      batch,
+      record.date
+    );
+
+    if (dayType !== "CLASS") {
+      return res.status(409).json({
+        success: false,
+        code: "ATTENDANCE_OFF_DAY",
+        message:
+          "Attendance cannot be edited because this batch is OFF on the selected date.",
+      });
+    }
+
+    // 10. Update ONLY attendance status.
+    // Never modify studentId, batchId, date,
+    // markedBy or markedAt.
+
+    const updatedRecord = await Attendance.findOneAndUpdate(
+      {
+        _id: record._id,
+        studentId: record.studentId,
+        batchId: record.batchId,
+        date: record.date,
+      },
+      {
+        $set: {
+          status: normalizedStatus,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    )
+      .select(
+        "_id studentId batchId date status markedBy markedAt createdAt"
+      )
+      .lean();
+
+    if (!updatedRecord) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Attendance record changed or could not be updated. Please refresh and try again.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Attendance updated successfully.",
+
+      record: {
+        _id: updatedRecord._id,
+        studentId: updatedRecord.studentId,
+        batchId: updatedRecord.batchId,
+        date: updatedRecord.date,
+        status: updatedRecord.status,
+        markedBy: updatedRecord.markedBy,
+        markedAt: updatedRecord.markedAt,
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Update Single Attendance Error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update attendance.",
+    });
+  }
+};
+
+
 /* =====================================================
    EXPORTS
 ===================================================== */
 
 module.exports = {
   getAttendance,
+  updateAttendanceSchedule,
   getAttendanceStats,
   getMyBatches,
   getStudentsForAttendance,
   markAttendance,
   getMyAttendance,
   getAttendanceReport,
-    exportAttendance,
+  exportAttendance,
+  updateSingleAttendance,
 };

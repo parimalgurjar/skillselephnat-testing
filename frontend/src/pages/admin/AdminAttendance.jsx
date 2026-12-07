@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 import {
   CalendarDays,
@@ -9,10 +9,10 @@ import {
   Search,
   Download,
   Clock,
-  ChevronDown,
   Check,
-  CheckCircle2, XCircle, Save,
-  
+  CheckCircle2,
+  XCircle,
+  Save,
   X,
 } from "lucide-react";
 
@@ -25,21 +25,298 @@ import {
 import api from "../../services/api";
 import AlertModal from "../../components/common/AlertModal";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
+import CustomDropdown from "../../components/common/CustomDropdown";
+
+import {
+  exportAttendanceReport,
+  updateAttendanceSchedule,
+} from "../../services/attendanceApi";
+
 import "./AdminAttendance.css";
-import { exportAttendanceReport } from "../../services/attendanceApi";
+
+/* =========================
+   DROPDOWN OPTIONS
+========================= */
+
+const STATUS_OPTIONS = [
+  { label: "All Status", value: "ALL" },
+  { label: "Present", value: "PRESENT" },
+  { label: "Absent", value: "ABSENT" },
+  { label: "Leave", value: "LEAVE" },
+];
+
+const ATTENDANCE_OPTIONS = [
+  { label: "Present", value: "PRESENT" },
+  { label: "Absent", value: "ABSENT" },
+  { label: "Leave", value: "LEAVE" },
+];
+
+const SCHEDULE_OPTIONS = [
+  { label: "CLASS", value: "CLASS" },
+  { label: "OFF", value: "OFF" },
+];
+
+/* =========================
+   TODAY DATE
+========================= */
+
+const getTodayDate = () => {
+  const today = new Date();
+
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+/* =========================
+   GET DAY NAME
+   LOCAL TIMEZONE SAFE
+========================= */
+
+const getDayName = (dateString) => {
+  if (!dateString) return "";
+
+  const [year, month, day] = dateString.split("-").map(Number);
+
+  if (!year || !month || !day) return "";
+
+  const date = new Date(year, month - 1, day);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return [
+    "SUNDAY",
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+    "SATURDAY",
+  ][date.getDay()];
+};
+
+/* =========================
+   GET CURRENT SCHEDULE
+
+   PRIORITY:
+   1. Manual override
+   2. Saturday / Sunday OFF
+   3. Batch weekly schedule
+========================= */
+
+const getCurrentSchedule = (batch, date) => {
+  if (!batch) return "SELECT_BATCH";
+
+  if (!date) return "OFF";
+
+  const override = (batch.scheduleOverrides || []).find((item) => {
+    const overrideDate =
+      typeof item.date === "string"
+        ? item.date.slice(0, 10)
+        : "";
+
+    return overrideDate === date;
+  });
+
+  if (override && ["CLASS", "OFF"].includes(override.status)) {
+    return override.status;
+  }
+
+  const dayName = getDayName(date);
+
+  if (!dayName) return "OFF";
+
+  if (dayName === "SATURDAY" || dayName === "SUNDAY") {
+    return "OFF";
+  }
+
+  const classDays = Array.isArray(batch.classDays)
+    ? batch.classDays.map((day) =>
+        String(day).trim().toUpperCase()
+      )
+    : [];
+
+  return classDays.includes(dayName) ? "CLASS" : "OFF";
+};
+
+/* =========================
+   FORMAT DATE
+========================= */
+
+const formatDate = (date) => {
+  if (!date) return "-";
+
+  const [year, month, day] = date.split("-").map(Number);
+
+  if (!year || !month || !day) return "-";
+
+  return new Date(year, month - 1, day).toLocaleDateString(
+    "en-IN",
+    {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }
+  );
+};
+
+/* =========================
+   RESPONSE ARRAY
+========================= */
+
+const getResponseArray = (response, keys) => {
+  for (const key of keys) {
+    const value = response?.data?.[key];
+
+    if (Array.isArray(value)) return value;
+  }
+
+  return [];
+};
+
+/* =========================
+   STUDENT DETAILS
+========================= */
+
+const getStudentFromRecord = (record) => {
+  if (record?.studentId && typeof record.studentId === "object") {
+    return record.studentId;
+  }
+
+  if (record?.student && typeof record.student === "object") {
+    return record.student;
+  }
+
+  return {};
+};
+
+/* =========================
+   BATCH DETAILS
+========================= */
+
+const getBatchFromRecord = (record) => {
+  if (record?.batchId && typeof record.batchId === "object") {
+    return record.batchId;
+  }
+
+  if (record?.batch && typeof record.batch === "object") {
+    return record.batch;
+  }
+
+  return {};
+};
+
+/* =====================================================
+   MAIN COMPONENT
+===================================================== */
+
 const AdminAttendance = () => {
-  /* GET TODAY DATE */
-  const getTodayDate = () => {
-    const today = new Date();
+  /* =========================
+     STATES
+  ========================= */
 
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, "0");
-    const day = String(today.getDate()).padStart(2, "0");
+  const [selectedBatchId, setSelectedBatchId] = useState("All");
+  const [selectedDate, setSelectedDate] = useState(getTodayDate());
 
-    return `${year}-${month}-${day}`;
-  };
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
-  /* FORMAT BATCH TIMING */
+  const [batches, setBatches] = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+
+  const [stats, setStats] = useState({
+    totalStudents: 0,
+    presentToday: 0,
+    absentToday: 0,
+    leaveToday: 0,
+    averageAttendance: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [batchesLoading, setBatchesLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [savingRecordId, setSavingRecordId] = useState(null);
+  const [openStatusMenuId, setOpenStatusMenuId] = useState(null);
+
+  /* SCHEDULE */
+
+  const [scheduleStatus, setScheduleStatus] = useState("OFF");
+  const [scheduleReason, setScheduleReason] = useState("");
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+
+  /* BULK ATTENDANCE */
+
+  const [attendanceFormOpen, setAttendanceFormOpen] = useState(false);
+  const [attendanceStudents, setAttendanceStudents] = useState([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceSaving, setAttendanceSaving] = useState(false);
+  const [attendanceFormError, setAttendanceFormError] = useState("");
+
+  /* EXPORT */
+
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportStartDate, setExportStartDate] = useState(getTodayDate());
+  const [exportEndDate, setExportEndDate] = useState(getTodayDate());
+  const [exportBatchId, setExportBatchId] = useState("All");
+  const [exportLoading, setExportLoading] = useState(false);
+
+  /* ALERT */
+
+  const [alert, setAlert] = useState({
+    isOpen: false,
+    type: "info",
+    title: "",
+    message: "",
+  });
+
+  /* =========================
+     DERIVED VALUES
+  ========================= */
+
+  const selectedBatch = batches.find(
+    (batch) => String(batch._id) === String(selectedBatchId)
+  );
+
+  const currentSchedule = getCurrentSchedule(
+    selectedBatch,
+    selectedDate
+  );
+
+  const currentOverride = (
+    selectedBatch?.scheduleOverrides || []
+  ).find((item) => {
+    const overrideDate =
+      typeof item.date === "string"
+        ? item.date.slice(0, 10)
+        : "";
+
+    return overrideDate === selectedDate;
+  });
+
+  const isSpecificBatchSelected =
+    selectedBatchId !== "All" && Boolean(selectedBatch);
+
+  const canMarkAttendance =
+    isSpecificBatchSelected && currentSchedule === "CLASS";
+
+  const batchOptions = [
+    { label: "All Batches", value: "All" },
+    ...batches.map((batch) => ({
+      label: getCommonBatchLabel(batch),
+      value: String(batch._id),
+    })),
+  ];
+
+  const exportBatchOptions = batchOptions;
+
+  /* =========================
+     HELPERS
+  ========================= */
+
   const formatBatchTiming = (batch) => {
     if (!batch) return "";
 
@@ -60,1454 +337,1519 @@ const AdminAttendance = () => {
     return "";
   };
 
- 
-/* GET BATCH LABEL */
+  const getBatchLabel = (batch) => {
+    if (!batch) return "Unnamed Batch";
 
-const getBatchLabel = (batch) => {
-  if (!batch) return "Unnamed Batch";
+    return getCommonBatchLabel(batch);
+  };
 
-  return getCommonBatchLabel(batch);
-};
-
-
-  /* STATES */
-  const [selectedBatchId, setSelectedBatchId] = useState("All");
-  const [selectedDate, setSelectedDate] = useState(getTodayDate());
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [openStatusMenuId, setOpenStatusMenuId] = useState(null);
-  const [batchDropdownOpen, setBatchDropdownOpen] = useState(false);
-
-  const [alert, setAlert] = useState({
-    isOpen: false,
-    type: "info",
-    title: "",
-    message: "",
-  });
-
-  const [attendanceRecords, setAttendanceRecords] = useState([]);
-
-  const [stats, setStats] = useState({
-    totalStudents: 0,
-    presentToday: 0,
-    absentToday: 0,
-    leaveToday: 0,
-    averageAttendance: 0,
-  });
-
-  const [batches, setBatches] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const [savingRecordId, setSavingRecordId] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
-// ADMIN BULK ATTENDANCE FORM
-const [attendanceFormOpen, setAttendanceFormOpen] = useState(false);
-const [attendanceStudents, setAttendanceStudents] = useState([]);
-const [attendanceLoading, setAttendanceLoading] = useState(false);
-const [attendanceSaving, setAttendanceSaving] = useState(false);
-const [attendanceFormError, setAttendanceFormError] = useState("");
-// ATTENDANCE EXPORT STATES
-const [exportModalOpen, setExportModalOpen] = useState(false);
-
-const [exportStartDate, setExportStartDate] = useState(selectedDate);
-const [exportEndDate, setExportEndDate] = useState(selectedDate);
-const [exportBatchId, setExportBatchId] = useState(selectedBatchId);
-
-const [exportLoading, setExportLoading] = useState(false);
-const loadAttendanceStudents = async () => {
-  if (!selectedBatchId || selectedBatchId === "All") {
+  const showAlert = (type, title, message) => {
     setAlert({
       isOpen: true,
-      type: "warning",
-      title: "Select a Batch",
-      message: "Please select a specific batch before marking attendance.",
+      type,
+      title,
+      message,
     });
-    return;
-  }
+  };
 
-  try {
-    setAttendanceLoading(true);
-    setAttendanceFormError("");
-    setAttendanceFormOpen(true);
+  const getStatusClass = (status) => {
+    switch (String(status || "").toUpperCase()) {
+      case "PRESENT":
+        return "present";
 
-    const response = await api.get("/attendance/my-students", {
-      params: {
-        batchId: selectedBatchId,
-        date: selectedDate,
-      },
+      case "ABSENT":
+        return "absent";
+
+      case "LEAVE":
+        return "leave";
+
+      default:
+        return "pending";
+    }
+  };
+
+  /* =========================
+     CLICKABLE STAT CARDS
+
+     ALL = All records
+     PRESENT = Present records
+     ABSENT = Absent records
+     LEAVE = Leave records
+  ========================= */
+
+  const handleStatCardClick = (filter) => {
+    setStatusFilter(filter);
+    setOpenStatusMenuId(null);
+
+    requestAnimationFrame(() => {
+      document
+        .getElementById("attendance-table-section")
+        ?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
     });
+  };
 
-    const students = response.data?.students || [];
+  /* =========================
+     LOAD BATCHES
+  ========================= */
 
-    setAttendanceStudents(
-      students.map((student) => {
-        const approvedLeave = Boolean(
-          student.isApprovedLeave ||
-          student.attendanceStatus === "LEAVE"
-        );
+  const loadBatches = useCallback(async () => {
+    try {
+      setBatchesLoading(true);
 
-        return {
-          ...student,
-          attendanceStatus: approvedLeave
-            ? "LEAVE"
-            : String(student.attendanceStatus || "PRESENT").toUpperCase(),
-          isApprovedLeave: approvedLeave,
-        };
-      })
-    );
-  } catch (error) {
-    setAttendanceFormError(
-      error.response?.data?.message ||
-      "Unable to load students for attendance."
-    );
-    setAttendanceStudents([]);
-  } finally {
-    setAttendanceLoading(false);
-  }
-};
+      const response = await api.get("/attendance/my-batches");
 
-const updateBulkAttendanceStatus = (studentId, status) => {
-  setAttendanceStudents((previous) =>
-    previous.map((student) =>
-      String(student._id) === String(studentId)
-        ? { ...student, attendanceStatus: status }
-        : student
-    )
-  );
-};
+      const batchList = getResponseArray(response, [
+        "batches",
+        "data",
+      ]);
 
-const markAllStudentsPresent = () => {
-  setAttendanceStudents((previous) =>
-    previous.map((student) => ({
-      ...student,
-      attendanceStatus: student.isApprovedLeave
-        ? "LEAVE"
-        : "PRESENT",
-    }))
-  );
-};
+      setBatches(batchList);
+      setError("");
+    } catch (err) {
+      console.error("Load Batches Error:", err);
 
-const saveBulkAttendance = async () => {
-  if (
-    !selectedBatchId ||
-    selectedBatchId === "All" ||
-    attendanceStudents.length === 0
-  ) {
-    setAttendanceFormError("Select a batch with active students first.");
-    return;
-  }
-
-  try {
-    setAttendanceSaving(true);
-    setAttendanceFormError("");
-
-    const attendance = attendanceStudents.map((student) => ({
-      studentId: student._id,
-      status: student.isApprovedLeave
-        ? "LEAVE"
-        : String(student.attendanceStatus || "PRESENT").toUpperCase(),
-    }));
-
-    const response = await api.post("/attendance/mark", {
-      batchId: selectedBatchId,
-      date: selectedDate,
-      attendance,
-    });
-
-    setAttendanceFormOpen(false);
-    setAttendanceStudents([]);
-    setRefreshKey((previous) => previous + 1);
-
-    setAlert({
-      isOpen: true,
-      type: "success",
-      title: "Attendance Saved",
-      message: response.data?.message || "Attendance saved successfully.",
-    });
-  } catch (error) {
-    setAttendanceFormError(
-      error.response?.data?.message ||
-      "Unable to save attendance. Please try again."
-    );
-  } finally {
-    setAttendanceSaving(false);
-  }
-};
-  /* FETCH BATCHES */
-  useEffect(() => {
-    let active = true;
-
-    const fetchBatches = async () => {
-      try {
-        const response = await api.get("/attendance/my-batches");
-
-        if (!active) return;
-
-        setBatches(
-          Array.isArray(response.data?.batches)
-            ? response.data.batches
-            : []
-        );
-      } catch (error) {
-        if (!active) return;
-
-        console.error(
-          "Fetch batches error:",
-          error.response?.data || error
-        );
-
-        setBatches([]);
-      }
-    };
-
-    fetchBatches();
-
-    return () => {
-      active = false;
-    };
+      setError(
+        err.response?.data?.message ||
+          "Unable to load batches."
+      );
+    } finally {
+      setBatchesLoading(false);
+    }
   }, []);
 
-  /* FETCH ATTENDANCE */
-  useEffect(() => {
-    let active = true;
+  /* =========================
+     LOAD ATTENDANCE
+  ========================= */
 
-    const fetchAttendance = async () => {
-      try {
-        setLoading(true);
-        setError("");
+  const loadAttendance = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
 
-        const params = {
-          date: selectedDate,
-        };
+      const params = {
+        date: selectedDate,
+        search: search.trim(),
+        status: statusFilter,
+      };
 
-        if (selectedBatchId && selectedBatchId !== "All") {
-          params.batchId = selectedBatchId;
-        }
-
-        if (search.trim()) {
-          params.search = search.trim();
-        }
-
-        const response = await api.get("/attendance", {
-          params,
-        });
-
-        if (!active) return;
-
-        if (response.data?.success) {
-          setAttendanceRecords(
-            Array.isArray(response.data.records)
-              ? response.data.records
-              : []
-          );
-        } else {
-          setAttendanceRecords([]);
-        }
-      } catch (error) {
-        if (!active) return;
-
-        console.error(
-          "Fetch attendance error:",
-          error.response?.data || error
-        );
-
-        setError(
-          error.response?.data?.message ||
-            "Unable to fetch attendance"
-        );
-
-        setAttendanceRecords([]);
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
+      if (selectedBatchId !== "All") {
+        params.batchId = selectedBatchId;
       }
-    };
 
-    fetchAttendance();
-
-    return () => {
-      active = false;
-    };
-  }, [selectedBatchId, selectedDate, search, refreshKey]);
-
-  /* FETCH ATTENDANCE STATS */
-  useEffect(() => {
-    let active = true;
-
-    const fetchStats = async () => {
-      try {
-        const params = {
-          date: selectedDate,
-        };
-
-        if (selectedBatchId && selectedBatchId !== "All") {
-          params.batchId = selectedBatchId;
-        }
-
-        const response = await api.get("/attendance/stats", {
-          params,
-        });
-
-        if (!active) return;
-
-        if (response.data?.success) {
-          setStats({
-            totalStudents: response.data.stats?.totalStudents || 0,
-            presentToday: response.data.stats?.presentToday || 0,
-            absentToday: response.data.stats?.absentToday || 0,
-            leaveToday: response.data.stats?.leaveToday || 0,
-            averageAttendance:
-              response.data.stats?.averageAttendance || 0,
-          });
-        }
-      } catch (error) {
-        if (!active) return;
-
-        console.error(
-          "Fetch attendance stats error:",
-          error.response?.data || error
-        );
-      }
-    };
-
-    fetchStats();
-
-    return () => {
-      active = false;
-    };
-  }, [selectedDate, selectedBatchId, refreshKey]);
-
-  /* ADMIN UPDATE ATTENDANCE */
-  const updateStudentAttendance = async (record, newStatus) => {
-    if (!record?.batchId || !record?.student?._id) {
-      setAlert({
-        isOpen: true,
-        type: "error",
-        title: "Update Failed",
-        message: "Batch or student information is missing.",
+      const response = await api.get("/attendance", {
+        params,
       });
+
+      const records = getResponseArray(response, [
+        "records",
+        "attendance",
+        "data",
+      ]);
+
+      setAttendanceRecords(records);
+
+      if (response.data?.stats) {
+        setStats((previous) => ({
+          ...previous,
+          ...response.data.stats,
+        }));
+      }
+    } catch (err) {
+      console.error(
+        "Load Attendance Error:",
+        err.response?.data || err
+      );
+
+      setAttendanceRecords([]);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to load attendance records. Check the attendance API."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    selectedBatchId,
+    selectedDate,
+    search,
+    statusFilter,
+  ]);
+
+  /* =========================
+     LOAD ATTENDANCE STATS
+  ========================= */
+
+  const loadStats = useCallback(async () => {
+    try {
+      const params = {
+        date: selectedDate,
+      };
+
+      if (selectedBatchId !== "All") {
+        params.batchId = selectedBatchId;
+      }
+
+      const response = await api.get("/attendance/stats", {
+        params,
+      });
+
+      const incomingStats =
+        response.data?.stats || response.data;
+
+      if (incomingStats && typeof incomingStats === "object") {
+        setStats((previous) => ({
+          ...previous,
+          ...incomingStats,
+        }));
+      }
+    } catch (err) {
+      console.error(
+        "Load Attendance Stats Error:",
+        err.response?.data || err
+      );
+    }
+  }, [selectedBatchId, selectedDate]);
+
+  /* =========================
+     INITIAL LOAD
+  ========================= */
+
+  useEffect(() => {
+    loadBatches();
+  }, [loadBatches]);
+
+  /* =========================
+     ATTENDANCE REFRESH
+  ========================= */
+
+  useEffect(() => {
+    loadAttendance();
+    loadStats();
+  }, [
+    loadAttendance,
+    loadStats,
+    refreshKey,
+  ]);
+
+  /* =========================
+     SYNC SCHEDULE
+  ========================= */
+
+  useEffect(() => {
+    if (!selectedBatch) {
+      setScheduleStatus("OFF");
+      setScheduleReason("");
       return;
     }
 
-    if (!["PRESENT", "ABSENT", "LEAVE"].includes(newStatus)) {
+    setScheduleStatus(currentSchedule);
+    setScheduleReason(currentOverride?.reason || "");
+  }, [
+    selectedBatch,
+    selectedDate,
+    currentSchedule,
+    currentOverride,
+  ]);
+
+  /* =========================
+     CHANGE BATCH
+  ========================= */
+
+  const handleBatchChange = (batchId) => {
+    setSelectedBatchId(batchId);
+    setStatusFilter("ALL");
+    setOpenStatusMenuId(null);
+  };
+
+  /* =========================
+     LOAD STUDENTS FOR ATTENDANCE
+  ========================= */
+
+  const loadAttendanceStudents = async () => {
+    if (!isSpecificBatchSelected) {
+      showAlert(
+        "warning",
+        "Select a Batch",
+        "Please select a specific batch before marking attendance."
+      );
       return;
     }
 
-    const recordDate = record.date;
+    if (currentSchedule !== "CLASS") {
+      showAlert(
+        "warning",
+        "OFF Day",
+        "Attendance cannot be marked on an OFF day. Change the schedule to CLASS first if a class is being conducted."
+      );
+      return;
+    }
 
-    const date =
-      typeof recordDate === "string" &&
-      /^\d{4}-\d{2}-\d{2}/.test(recordDate)
-        ? recordDate.slice(0, 10)
-        : new Date(recordDate).toISOString().slice(0, 10);
+    try {
+      setAttendanceLoading(true);
+      setAttendanceFormError("");
+      setAttendanceStudents([]);
+      setAttendanceFormOpen(true);
 
-    const batchId =
-      typeof record.batchId === "object"
-        ? record.batchId._id
-        : record.batchId;
+      const response = await api.get("/attendance/my-students", {
+        params: {
+          batchId: selectedBatchId,
+          date: selectedDate,
+        },
+      });
+
+      const students = getResponseArray(response, [
+        "students",
+        "data",
+      ]);
+
+      setAttendanceStudents(
+        students.map((student) => ({
+          ...student,
+          attendanceStatus:
+            student.attendanceStatus ||
+            student.status ||
+            "PRESENT",
+        }))
+      );
+    } catch (err) {
+      console.error(
+        "Load Attendance Students Error:",
+        err.response?.data || err
+      );
+
+      setAttendanceFormError(
+        err.response?.data?.message ||
+          "Unable to load students for attendance."
+      );
+    } finally {
+      setAttendanceLoading(false);
+    }
+  };
+
+  /* =========================
+     SAVE SCHEDULE OVERRIDE
+  ========================= */
+
+  const saveScheduleOverride = async () => {
+    if (!isSpecificBatchSelected) {
+      showAlert(
+        "warning",
+        "Select Batch",
+        "Please select a specific batch before changing its schedule."
+      );
+      return;
+    }
+
+    if (!["CLASS", "OFF"].includes(scheduleStatus)) {
+      showAlert(
+        "warning",
+        "Invalid Schedule",
+        "Please select CLASS or OFF."
+      );
+      return;
+    }
+
+    try {
+      setScheduleSaving(true);
+
+      await updateAttendanceSchedule({
+        batchId: selectedBatchId,
+        date: selectedDate,
+        status: scheduleStatus,
+        reason: scheduleReason.trim(),
+      });
+
+      await loadBatches();
+
+      setRefreshKey((previous) => previous + 1);
+
+      showAlert(
+        "success",
+        "Schedule Updated",
+        scheduleStatus === "CLASS"
+          ? "This date has been marked as a CLASS day for the selected batch."
+          : "This date has been marked as OFF for the selected batch."
+      );
+    } catch (err) {
+      console.error(
+        "Save Schedule Override Error:",
+        err.response?.data || err
+      );
+
+      showAlert(
+        "error",
+        "Schedule Update Failed",
+        err.response?.data?.message ||
+          "Unable to update the batch schedule."
+      );
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  /* =========================
+     RESET SCHEDULE
+  ========================= */
+
+  const resetScheduleOverride = async () => {
+    if (!isSpecificBatchSelected) {
+      showAlert(
+        "warning",
+        "Select Batch",
+        "Please select a specific batch first."
+      );
+      return;
+    }
+
+    if (!currentOverride) {
+      showAlert(
+        "info",
+        "No Manual Override",
+        "This date is already following the normal weekly schedule."
+      );
+      return;
+    }
+
+    try {
+      setScheduleSaving(true);
+
+      await updateAttendanceSchedule({
+        batchId: selectedBatchId,
+        date: selectedDate,
+        status: "RESET",
+        reason: "",
+      });
+
+      await loadBatches();
+
+      setRefreshKey((previous) => previous + 1);
+
+      showAlert(
+        "success",
+        "Schedule Reset",
+        "The selected date has been restored to its normal weekly schedule."
+      );
+    } catch (err) {
+      console.error(
+        "Reset Schedule Error:",
+        err.response?.data || err
+      );
+
+      showAlert(
+        "error",
+        "Reset Failed",
+        err.response?.data?.message ||
+          "Unable to reset the schedule."
+      );
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  /* =========================
+     UPDATE SINGLE ATTENDANCE
+  ========================= */
+
+  const updateStudentAttendance = async (record, status) => {
+    if (!record?._id) return;
+
+    if (!canMarkAttendance) {
+      showAlert(
+        "warning",
+        "Attendance Disabled",
+        "Attendance can only be edited on a CLASS day."
+      );
+      return;
+    }
 
     try {
       setSavingRecordId(record._id);
 
-      // Backend requires complete attendance list for the batch/date.
-      const response = await api.get("/attendance/my-students", {
-        params: {
-          batchId,
-          date,
-        },
+      await api.put(`/attendance/${record._id}`, {
+        status,
       });
 
-      const students = response.data?.students || [];
+      setAttendanceRecords((previous) =>
+        previous.map((item) =>
+          String(item._id) === String(record._id)
+            ? { ...item, status }
+            : item
+        )
+      );
 
-      if (!students.length) {
-        throw new Error("No students found in this batch.");
-      }
-
-      const attendance = students.map((student) => ({
-        studentId: student._id,
-        status:
-          String(student._id) === String(record.student._id)
-            ? newStatus
-            : String(
-                student.attendanceStatus || "PRESENT"
-              ).toUpperCase(),
-      }));
-
-      await api.post("/attendance/mark", {
-        batchId,
-        date,
-        attendance,
-      });
-
-      setAlert({
-        isOpen: true,
-        type: "success",
-        title: "Attendance Updated",
-        message: `${
-          record.student.name || "Student"
-        }'s attendance updated successfully.`,
-      });
+      setOpenStatusMenuId(null);
 
       setRefreshKey((previous) => previous + 1);
-    } catch (error) {
-      console.error("Admin Attendance Update Error:", error);
+    } catch (err) {
+      console.error(
+        "Update Attendance Error:",
+        err.response?.data || err
+      );
 
-      setAlert({
-        isOpen: true,
-        type: "error",
-        title: "Update Failed",
-        message:
-          error.response?.data?.message ||
-          error.message ||
-          "Unable to update attendance.",
-      });
+      showAlert(
+        "error",
+        "Update Failed",
+        err.response?.data?.message ||
+          "Unable to update attendance."
+      );
     } finally {
       setSavingRecordId(null);
     }
   };
 
-  /* FORMAT DATE */
-  const formatDate = (dateValue) => {
-    if (!dateValue) return "-";
+  /* =========================
+     BULK STUDENT STATUS
+  ========================= */
 
-    const date = new Date(dateValue);
-
-    if (Number.isNaN(date.getTime())) return "-";
-
-    return date.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+  const updateBulkStudentStatus = (studentId, status) => {
+    setAttendanceStudents((previous) =>
+      previous.map((student) =>
+        String(student._id) === String(studentId)
+          ? {
+              ...student,
+              attendanceStatus: status,
+            }
+          : student
+      )
+    );
   };
 
-  /* GET RECORD BATCH OBJECT */
-  const getRecordBatch = (record) => {
-    if (record.batch && typeof record.batch === "object") {
-      return record.batch;
-    }
+  /* =========================
+     SAVE BULK ATTENDANCE
+  ========================= */
 
-    if (
-      record.batchId &&
-      typeof record.batchId === "object"
-    ) {
-      return record.batchId;
-    }
-
-    return null;
-  };
-
-  /* GET RECORD BATCH LABEL */
-  const getRecordBatchLabel = (record) => {
-    const batch = getRecordBatch(record);
-
-    if (batch) {
-      return getBatchLabel(batch);
-    }
-
-    if (record.batchTiming) {
-      return formatBatchTiming({
-        batchTiming: record.batchTiming,
-      });
-    }
-
-    return "-";
-  };
-
-  /* FILTER ATTENDANCE RECORDS */
-  const filteredAttendanceRecords = attendanceRecords.filter(
-    (record) => {
-      const status = String(record.status || "").toUpperCase();
-
-      if (statusFilter === "PRESENT") {
-        return status === "PRESENT";
-      }
-
-      if (statusFilter === "ABSENT") {
-        return status === "ABSENT";
-      }
-
-      if (statusFilter === "LEAVE") {
-        return status === "LEAVE";
-      }
-
-      if (statusFilter === "AVERAGE") {
-        return (
-          status === "PRESENT" ||
-          status === "ABSENT" ||
-          status === "LEAVE"
-        );
-      }
-
-      return true;
-    }
-  );
-
-  /* EXPORT CSV */
-  
-const handleExport = async () => {
-  if (!exportStartDate || !exportEndDate) {
-    setAlert({
-      isOpen: true,
-      type: "warning",
-      title: "Select Date Range",
-      message: "Please select both start date and end date.",
-    });
-    return;
-  }
-
-  if (exportStartDate > exportEndDate) {
-    setAlert({
-      isOpen: true,
-      type: "warning",
-      title: "Invalid Date Range",
-      message: "Start date cannot be greater than end date.",
-    });
-    return;
-  }
-
-  try {
-    setExportLoading(true);
-
-    const response = await exportAttendanceReport({
-      batchId: exportBatchId,
-      startDate: exportStartDate,
-      endDate: exportEndDate,
-    });
-
-    const records = response.records || [];
-
-    if (records.length === 0) {
-      setAlert({
-        isOpen: true,
-        type: "warning",
-        title: "No Records Found",
-        message: "No attendance records found for the selected date range and batch.",
-      });
+  const saveBulkAttendance = async () => {
+    if (!isSpecificBatchSelected) {
+      setAttendanceFormError("Please select a specific batch.");
       return;
     }
 
-    const headers = [
-      "Student Name",
-      "Email",
-      "Batch",
-      "Batch Timing",
-      "Date",
-      "Status",
-    ];
+    if (currentSchedule !== "CLASS") {
+      setAttendanceFormError(
+        "Attendance cannot be marked because this date is OFF."
+      );
+      return;
+    }
 
-    const escapeCSVValue = (value) => {
-      let text = String(value ?? "");
+    if (!attendanceStudents.length) {
+      setAttendanceFormError("No students available to mark.");
+      return;
+    }
 
-      // Prevent spreadsheet formula injection
-      if (/^[=+\-@\t\r]/.test(text)) {
-        text = "'" + text;
+    try {
+      setAttendanceSaving(true);
+      setAttendanceFormError("");
+
+      const records = attendanceStudents.map((student) => ({
+        studentId: student._id,
+        status: student.attendanceStatus,
+      }));
+
+      await api.post("/attendance/mark", {
+        batchId: selectedBatchId,
+        date: selectedDate,
+        attendance: records,
+      });
+
+      setAttendanceFormOpen(false);
+      setRefreshKey((previous) => previous + 1);
+
+      showAlert(
+        "success",
+        "Attendance Saved",
+        "Attendance has been saved successfully."
+      );
+    } catch (err) {
+      console.error(
+        "Save Bulk Attendance Error:",
+        err.response?.data || err
+      );
+
+      setAttendanceFormError(
+        err.response?.data?.message ||
+          "Unable to save attendance."
+      );
+    } finally {
+      setAttendanceSaving(false);
+    }
+  };
+
+  /* =========================
+     EXPORT ATTENDANCE
+  ========================= */
+
+  const handleExportAttendance = async () => {
+    if (!exportStartDate || !exportEndDate) {
+      showAlert(
+        "warning",
+        "Select Dates",
+        "Please select both start and end dates."
+      );
+      return;
+    }
+
+    const start = new Date(`${exportStartDate}T00:00:00`);
+    const end = new Date(`${exportEndDate}T00:00:00`);
+
+    if (start > end) {
+      showAlert(
+        "warning",
+        "Invalid Date Range",
+        "Start date cannot be after end date."
+      );
+      return;
+    }
+
+    try {
+      setExportLoading(true);
+
+      const response = await exportAttendanceReport({
+        batchId: exportBatchId,
+        startDate: exportStartDate,
+        endDate: exportEndDate,
+      });
+
+      const records = getResponseArray(response, [
+        "records",
+        "data",
+      ]);
+
+      if (!records.length) {
+        showAlert(
+          "info",
+          "No Records",
+          "No attendance records found for this date range."
+        );
+        return;
       }
 
-      return `"${text.replace(/"/g, '""')}"`;
-    };
+      const headers = [
+        "Student Name",
+        "Student ID",
+        "Batch",
+        "Date",
+        "Status",
+      ];
 
-    const rows = records.map((record) => [
-      record.studentName,
-      record.email,
-      record.batchName,
-      record.batchTiming,
-      formatDate(record.date),
-      record.status,
-    ]);
+      const rows = records.map((record) => {
+        const student = getStudentFromRecord(record);
+        const batch = getBatchFromRecord(record);
 
-    const csvContent = [headers, ...rows]
-      .map((row) => row.map(escapeCSVValue).join(","))
-      .join("\r\n");
+        return [
+          student.name || record.studentName || "",
+          student.studentId || record.studentCode || "",
+          getBatchLabel(batch),
+          record.date
+            ? formatDate(String(record.date).slice(0, 10))
+            : "",
+          record.status || "",
+        ];
+      });
 
-    const blob = new Blob(["\uFEFF" + csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
+      const csv = [headers, ...rows]
+        .map((row) =>
+          row
+            .map((value) => {
+              const safeValue = String(value ?? "").replace(/"/g, '""');
+              return `"${safeValue}"`;
+            })
+            .join(",")
+        )
+        .join("\n");
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
+      const blob = new Blob(
+        ["\uFEFF" + csv],
+        { type: "text/csv;charset=utf-8;" }
+      );
 
-    const selectedBatch = batches.find(
-      (batch) =>
-        String(batch._id) === String(exportBatchId)
-    );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
 
-    const batchName =
-      exportBatchId === "All"
-        ? "all-batches"
-        : (selectedBatch?.name || selectedBatch?.code || "selected-batch")
-            .replace(/[^a-z0-9]+/gi, "-")
-            .replace(/^-|-$/g, "")
-            .toLowerCase();
+      link.href = url;
+      link.download = `attendance-${exportStartDate}-to-${exportEndDate}.csv`;
 
-    link.href = url;
-    link.download =
-      `attendance-${batchName}-${exportStartDate}-to-${exportEndDate}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
 
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      URL.revokeObjectURL(url);
 
-    URL.revokeObjectURL(url);
+      setExportModalOpen(false);
+    } catch (err) {
+      console.error(
+        "Export Attendance Error:",
+        err.response?.data || err
+      );
 
-    setExportModalOpen(false);
+      showAlert(
+        "error",
+        "Export Failed",
+        err.response?.data?.message ||
+          "Unable to export attendance report."
+      );
+    } finally {
+      setExportLoading(false);
+    }
+  };
 
-  } catch (error) {
-    setAlert({
-      isOpen: true,
-      type: "error",
-      title: "Export Failed",
-      message: error.message || "Unable to export attendance.",
-    });
-  } finally {
-    setExportLoading(false);
-  }
-};
+  /* =========================
+     FILTER RECORDS
+  ========================= */
 
+  const filteredRecords = attendanceRecords.filter((record) => {
+    const student = getStudentFromRecord(record);
 
-  /* LOADING */
-  if (loading) {
-    return (
-      <div className="admin-attendance-page">
-        <div
-          style={{
-            padding: "50px",
-            textAlign: "center",
-          }}
-        >
-          Loading attendance...
+    const studentName = String(
+      student.name || record.studentName || ""
+    ).toLowerCase();
+
+    const studentCode = String(
+      student.studentId || record.studentCode || ""
+    ).toLowerCase();
+
+    const searchValue = search.trim().toLowerCase();
+
+    const matchesSearch =
+      !searchValue ||
+      studentName.includes(searchValue) ||
+      studentCode.includes(searchValue);
+
+    const matchesStatus =
+      statusFilter === "ALL" ||
+      String(record.status || "").toUpperCase() === statusFilter;
+
+    return matchesSearch && matchesStatus;
+  });
+
+  /* =========================
+     ALERT
+  ========================= */
+
+  const closeAlert = () => {
+    setAlert((previous) => ({
+      ...previous,
+      isOpen: false,
+    }));
+  };
+
+  /* =====================================================
+     RENDER
+  ===================================================== */
+
+  return (
+    <div className="admin-attendance-page">
+
+      {/* PAGE HEADER */}
+
+      <div className="attendance-page-header">
+        <div>
+          <h1>Attendance Management</h1>
+          <p>
+            Manage student attendance and batch-wise class schedules.
+          </p>
         </div>
-      </div>
-    );
-  }
 
-  /* ERROR */
-  if (error) {
-    return (
-      <div className="admin-attendance-page">
-        <div
-          style={{
-            padding: "50px",
-            textAlign: "center",
-            color: "#dc2626",
-          }}
-        >
-          <p>{error}</p>
-
+        <div className="attendance-header-actions">
           <button
             type="button"
+            className="attendance-export-btn"
             onClick={() => {
-              setError("");
-              setRefreshKey((previous) => previous + 1);
+              setExportBatchId(selectedBatchId);
+              setExportStartDate(selectedDate);
+              setExportEndDate(selectedDate);
+              setExportModalOpen(true);
             }}
           >
-            Try Again
+            <Download size={17} />
+            Export Report
           </button>
         </div>
       </div>
-    );
-  }
 
-  /* RENDER */
-  return (
-    <div className="admin-attendance-page">
-      {/* HEADER */}
-      <div className="admin-attendance-header">
-        <div>
-          <span className="admin-page-label">
-            ADMIN PORTAL
-          </span>
+      {/* =====================================
+          CLICKABLE STATISTICS CARDS
+      ===================================== */}
 
-          <h1>Attendance Management</h1>
-
-          <p>
-            Monitor student attendance across all batches.
-          </p>
-        </div>
-<button
-  type="button"
-  className="attendance-export-btn"
-  onClick={loadAttendanceStudents}
-  style={{ background: "#011451", color: "#fff" }}
->
-  <CalendarDays size={17} />
-  Mark Attendance
-</button>
-        
-<button
-  type="button"
-  className="attendance-export-btn"
-  onClick={() => {
-    setExportStartDate(selectedDate);
-    setExportEndDate(selectedDate);
-    setExportBatchId(selectedBatchId);
-    setExportModalOpen(true);
-  }}
->
-  <Download size={17} />
-  Export Report
-</button>
-
-      </div>
-
-{/* ATTENDANCE EXPORT MODAL */}
-{exportModalOpen && (
-  <div
-    className="attendance-export-overlay"
-    onClick={() => {
-      if (!exportLoading) setExportModalOpen(false);
-    }}
-  >
-    <div
-      className="attendance-export-modal"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="attendance-export-modal-header">
-        <div>
-          <h2>Export Attendance Report</h2>
-          <p>Select date range and batch to download attendance.</p>
-        </div>
-
-        <button
-          type="button"
-          className="attendance-export-close"
-          disabled={exportLoading}
-          onClick={() => setExportModalOpen(false)}
-        >
-          <X size={20} />
-        </button>
-      </div>
-
-      <div className="attendance-export-fields">
-
-        <div className="attendance-export-field">
-          <label>From Date</label>
-          <input
-            type="date"
-            value={exportStartDate}
-            max={exportEndDate || undefined}
-            onChange={(e) =>
-              setExportStartDate(e.target.value)
-            }
-          />
-        </div>
-
-        <div className="attendance-export-field">
-          <label>To Date</label>
-          <input
-            type="date"
-            value={exportEndDate}
-            min={exportStartDate || undefined}
-            onChange={(e) =>
-              setExportEndDate(e.target.value)
-            }
-          />
-        </div>
-
-        <div className="attendance-export-field full">
-          <label>Select Batch</label>
-
-          <select
-            value={exportBatchId}
-            onChange={(e) =>
-              setExportBatchId(e.target.value)
-            }
-          >
-            <option value="All">All Batches</option>
-
-            {batches.map((batch) => (
-              <option
-                key={batch._id}
-                value={batch._id}
-              >
-                {getBatchLabel(batch)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-      </div>
-
-      <div className="attendance-export-info">
-        <Download size={17} />
-        <span>
-          CSV report will include Present, Absent and Leave records.
-        </span>
-      </div>
-
-      <div className="attendance-export-modal-actions">
-        <button
-          type="button"
-          className="attendance-export-cancel"
-          disabled={exportLoading}
-          onClick={() => setExportModalOpen(false)}
-        >
-          Cancel
-        </button>
-
-        <button
-          type="button"
-          className="attendance-export-download"
-          onClick={handleExport}
-          disabled={exportLoading}
-        >
-          <Download size={16} />
-          {exportLoading ? "Exporting..." : "Download CSV"}
-        </button>
-      </div>
-    </div>
-  </div>
-)}
-
-      {/* STATS */}
       <div className="attendance-stats-grid">
+
         {/* TOTAL STUDENTS */}
+
         <button
           type="button"
           className={`attendance-stat-card ${
-            statusFilter === "ALL" ? "selected" : ""
+            statusFilter === "ALL" ? "active" : ""
           }`}
-          onClick={() => setStatusFilter("ALL")}
+          onClick={() => handleStatCardClick("ALL")}
           aria-pressed={statusFilter === "ALL"}
+          title="Show all attendance records"
         >
-          <div className="attendance-stat-icon navy">
-            <Users size={21} />
+          <div className="attendance-stat-icon blue">
+            <Users size={22} />
           </div>
 
           <div>
             <span>Total Students</span>
-            <strong>{stats.totalStudents}</strong>
-            <small>All attendance records</small>
+            <h2>{stats.totalStudents || 0}</h2>
           </div>
         </button>
 
         {/* PRESENT */}
+
         <button
           type="button"
           className={`attendance-stat-card ${
-            statusFilter === "PRESENT" ? "selected" : ""
+            statusFilter === "PRESENT" ? "active" : ""
           }`}
-          onClick={() => setStatusFilter("PRESENT")}
+          onClick={() => handleStatCardClick("PRESENT")}
           aria-pressed={statusFilter === "PRESENT"}
+          title="Show present students"
         >
           <div className="attendance-stat-icon green">
-            <UserCheck size={21} />
+            <UserCheck size={22} />
           </div>
 
           <div>
             <span>Present</span>
-            <strong>{stats.presentToday}</strong>
-            <small>On selected date</small>
+            <h2>{stats.presentToday || 0}</h2>
           </div>
         </button>
 
         {/* ABSENT */}
+
         <button
           type="button"
           className={`attendance-stat-card ${
-            statusFilter === "ABSENT" ? "selected" : ""
+            statusFilter === "ABSENT" ? "active" : ""
           }`}
-          onClick={() => setStatusFilter("ABSENT")}
+          onClick={() => handleStatCardClick("ABSENT")}
           aria-pressed={statusFilter === "ABSENT"}
+          title="Show absent students"
         >
           <div className="attendance-stat-icon red">
-            <UserX size={21} />
+            <UserX size={22} />
           </div>
 
           <div>
             <span>Absent</span>
-            <strong>{stats.absentToday}</strong>
-            <small>On selected date</small>
+            <h2>{stats.absentToday || 0}</h2>
           </div>
         </button>
 
         {/* LEAVE */}
+
         <button
           type="button"
           className={`attendance-stat-card ${
-            statusFilter === "LEAVE" ? "selected" : ""
+            statusFilter === "LEAVE" ? "active" : ""
           }`}
-          onClick={() => setStatusFilter("LEAVE")}
+          onClick={() => handleStatCardClick("LEAVE")}
           aria-pressed={statusFilter === "LEAVE"}
+          title="Show students on leave"
         >
-          <div className="attendance-stat-icon yellow">
-            <Clock size={21} />
+          <div className="attendance-stat-icon orange">
+            <CalendarDays size={22} />
           </div>
 
           <div>
             <span>Leave</span>
-            <strong>{stats.leaveToday}</strong>
-            <small>On selected date</small>
+            <h2>{stats.leaveToday || 0}</h2>
           </div>
         </button>
 
-        {/* AVERAGE */}
+        {/* AVERAGE ATTENDANCE */}
+
         <button
           type="button"
-          className={`attendance-stat-card ${
-            statusFilter === "AVERAGE" ? "selected" : ""
-          }`}
-          onClick={() => setStatusFilter("AVERAGE")}
-          aria-pressed={statusFilter === "AVERAGE"}
+          className="attendance-stat-card"
+          onClick={() => handleStatCardClick("ALL")}
+          title="Show all attendance records"
         >
-          <div className="attendance-stat-icon yellow">
-            <CalendarDays size={21} />
+          <div className="attendance-stat-icon purple">
+            <CheckCircle2 size={22} />
           </div>
 
           <div>
             <span>Average Attendance</span>
-            <strong>{stats.averageAttendance}%</strong>
-            <small>Present ÷ (Present + Absent + Leave)</small>
+            <h2>{stats.averageAttendance || 0}%</h2>
           </div>
         </button>
+
       </div>
 
-{attendanceFormOpen && (
-  <div className="attendance-modal-overlay">
-    <div className="attendance-modal">
+      {/* FILTERS */}
 
-      {/* HEADER */}
-      <div className="attendance-modal-header">
-        <div>
-          <span className="attendance-modal-eyebrow">
-            ADMINISTRATION PORTAL
-          </span>
-          <h2>Mark Batch Attendance</h2>
-          <p>
-            Manage and update attendance for your students.
-          </p>
-        </div>
+      <div className="attendance-filter-card">
+        <div className="attendance-filter-row">
 
-        <button
-          type="button"
-          className="attendance-modal-close"
-          onClick={() => setAttendanceFormOpen(false)}
-          disabled={attendanceSaving}
-          aria-label="Close attendance"
-        >
-          ×
-        </button>
-      </div>
+          <div className="attendance-filter-group">
+            <label>Batch</label>
 
-      {/* BATCH INFORMATION */}
-      <div className="attendance-modal-info">
-        <div>
-          <span>SELECTED BATCH</span>
-          <strong>
-            {getBatchLabel(
-              batches.find(
-                (batch) =>
-                  String(batch._id) === String(selectedBatchId)
-              )
-            )}
-          </strong>
-        </div>
-
-        <div>
-          <span>DATE</span>
-          <strong>{selectedDate}</strong>
-        </div>
-
-        <div>
-          <span>TOTAL STUDENTS</span>
-          <strong>{attendanceStudents.length}</strong>
-        </div>
-      </div>
-
-      {/* ERROR */}
-      {attendanceFormError && (
-        <div className="attendance-modal-error">
-          {attendanceFormError}
-        </div>
-      )}
-
-      {/* TOOLBAR */}
-      {!attendanceLoading && (
-        <div className="attendance-modal-toolbar">
-          <div>
-            <h3>Student Attendance</h3>
-            <p>Select a status for each student.</p>
+            <CustomDropdown
+              className="attendance-common-dropdown"
+              value={selectedBatchId}
+              options={batchOptions}
+              onChange={handleBatchChange}
+              placeholder={
+                batchesLoading ? "Loading batches..." : "Select Batch"
+              }
+              disabled={batchesLoading}
+            />
           </div>
 
-          <button
-            type="button"
-            className="attendance-mark-all-btn"
-            onClick={markAllStudentsPresent}
-            disabled={attendanceSaving}
-          >
-            <CheckCircle2 size={17} />
-            Mark All Present
-          </button>
-        </div>
-      )}
+          <div className="attendance-filter-group">
+            <label>Select Date</label>
 
-      {/* STUDENT LIST */}
-      <div className="attendance-modal-body">
-
-        {attendanceLoading ? (
-          <div className="attendance-modal-loading">
-            Loading students...
-          </div>
-        ) : attendanceStudents.length === 0 ? (
-          <div className="attendance-modal-empty">
-            No students found in this batch.
-          </div>
-        ) : (
-          attendanceStudents.map((student, index) => (
-            <div
-              className="attendance-modal-student"
-              key={student._id}
-            >
-              <div className="attendance-student-details">
-                <div className="attendance-student-avatar">
-                  {student.name?.charAt(0)?.toUpperCase() || "S"}
-                </div>
-
-                <div className="attendance-student-text">
-                  <strong>
-                    {index + 1}. {student.name}
-                  </strong>
-                  <span>{student.email}</span>
-                </div>
-              </div>
-
-              <div className="attendance-status-actions">
-                {["PRESENT", "ABSENT", "LEAVE"].map((status) => {
-                  const active =
-                    student.attendanceStatus === status;
-
-                  const disabled =
-                    attendanceSaving ||
-                    (student.isApprovedLeave && status !== "LEAVE");
-
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      disabled={disabled}
-                      className={`attendance-status-btn ${status.toLowerCase()} ${
-                        active ? "active" : ""
-                      }`}
-                      onClick={() =>
-                        updateBulkAttendanceStatus(
-                          student._id,
-                          status
-                        )
-                      }
-                    >
-                      {status === "PRESENT" && (
-                        <CheckCircle2 size={15} />
-                      )}
-                      {status === "ABSENT" && (
-                        <XCircle size={15} />
-                      )}
-                      {status === "LEAVE" && (
-                        <Clock size={15} />
-                      )}
-                      {status.charAt(0) +
-                        status.slice(1).toLowerCase()}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* FOOTER */}
-      <div className="attendance-modal-footer">
-        <span>
-          {attendanceStudents.length} students in this batch
-        </span>
-
-        <div>
-          <button
-            type="button"
-            className="attendance-cancel-btn"
-            onClick={() => setAttendanceFormOpen(false)}
-            disabled={attendanceSaving}
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            className="attendance-save-btn"
-            onClick={saveBulkAttendance}
-            disabled={
-              attendanceSaving ||
-              attendanceLoading ||
-              attendanceStudents.length === 0
-            }
-          >
-            <Save size={17} />
-            {attendanceSaving
-              ? "Saving..."
-              : "Save Attendance"}
-          </button>
-        </div>
-      </div>
-
-    </div>
-  </div>
-)}
-
-      {/* MAIN CARD */}
-      <div className="attendance-management-card">
-        {/* CARD HEADER */}
-        <div className="attendance-card-header">
-          <div>
-            <h2>Daily Attendance</h2>
-
-            <p>
-              {statusFilter === "AVERAGE"
-  ? "Showing Present, Absent and Leave records included in attendance calculation."
-  : "View attendance records for selected date and batch."}
-            </p>
-          </div>
-
-          {/* FILTERS */}
-          <div className="attendance-filters">
-            {/* BATCH FILTER */}
-         {/* CUSTOM BATCH FILTER */}
-<div className="attendance-batch-select">
-  <button
-    type="button"
-    className={`attendance-batch-trigger ${
-      batchDropdownOpen ? "active" : ""
-    }`}
-    onClick={() => setBatchDropdownOpen((prev) => !prev)}
-  >
-    <span className="attendance-batch-trigger-content">
-      <span className="attendance-batch-trigger-label">
-        {selectedBatchId === "All"
-          ? "All Batches"
-          : getBatchLabel(
-              batches.find(
-                (batch) =>
-                  String(batch._id) === String(selectedBatchId)
-              )
-            )}
-      </span>
-
-      <span className="attendance-batch-trigger-subtitle">
-        {selectedBatchId === "All"
-          ? `${batches.length} batches available`
-          : "Selected batch"}
-      </span>
-    </span>
-
-    <ChevronDown
-      size={18}
-      className={batchDropdownOpen ? "rotated" : ""}
-    />
-  </button>
-
-  {batchDropdownOpen && (
-    <>
-      <div
-        className="attendance-dropdown-backdrop"
-        onClick={() => setBatchDropdownOpen(false)}
-      />
-
-      <div className="attendance-batch-options">
-        <button
-          type="button"
-          className={`attendance-batch-option ${
-            selectedBatchId === "All" ? "selected" : ""
-          }`}
-          onClick={() => {
-            setSelectedBatchId("All");
-            setBatchDropdownOpen(false);
-          }}
-        >
-          <span className="attendance-option-icon">A</span>
-
-          <span className="attendance-option-text">
-            <strong>All Batches</strong>
-            <small>View attendance across all batches</small>
-          </span>
-
-          {selectedBatchId === "All" && (
-            <Check size={17} className="attendance-option-check" />
-          )}
-        </button>
-
-        {batches.map((batch) => {
-          const isSelected =
-            String(selectedBatchId) === String(batch._id);
-
-          return (
-            <button
-              type="button"
-              key={batch._id}
-              className={`attendance-batch-option ${
-                isSelected ? "selected" : ""
-              }`}
-              onClick={() => {
-                setSelectedBatchId(batch._id);
-                setBatchDropdownOpen(false);
-              }}
-            >
-              <span className="attendance-option-icon">
-                <Users size={17} />
-              </span>
-
-            <span className="attendance-option-text">
-  <strong>
-    {getBatchLabel(batch)}
-  </strong>
-</span>
-
-              {isSelected && (
-                <Check size={17} className="attendance-option-check" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </>
-  )}
-</div>
-
-            {/* DATE FILTER */}
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) =>
-                setSelectedDate(e.target.value)
-              }
-            />
-          </div>
-        </div>
-
-        {/* SEARCH */}
-        <div className="attendance-search-row">
-          <div className="attendance-search">
-            <Search size={17} />
-
-            <input
-              type="text"
-              placeholder="Search student..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(event) => {
+                setSelectedDate(event.target.value);
+                setStatusFilter("ALL");
+              }}
             />
           </div>
 
-          <span className="attendance-record-count">
-            {filteredAttendanceRecords.length} Records Found
-          </span>
-        </div>
+          <div className="attendance-filter-group attendance-search-group">
+            <label>Search Student</label>
 
-        {/* TABLE */}
-        <div className="attendance-table-wrapper">
-          <table className="admin-attendance-table">
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Batch</th>
-                <th>Date</th>
-                <th>Status</th>
-              </tr>
-            </thead>
+            <div className="attendance-search-input">
+              <Search size={17} />
 
-            <tbody>
-              {filteredAttendanceRecords.length > 0 ? (
-                filteredAttendanceRecords.map((record) => {
-                  const status = String(
-                    record.status || ""
-                  ).toUpperCase();
+              <input
+                type="text"
+                placeholder="Search by name or student ID..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
+          </div>
 
-                  const isPresent = status === "PRESENT";
-                  const isAbsent = status === "ABSENT";
-                  const isLeave = status === "LEAVE";
+          <div className="attendance-filter-group">
+            <label>Status</label>
 
-                  return (
-                    <tr key={record._id}>
-                      {/* STUDENT */}
-                      <td>
-                        <div className="attendance-student-profile">
-                          <ProfileAvatar
-                            user={record.student}
-                            size={39}
-                            className="attendance-avatar"
-                          />
+            <CustomDropdown
+              className="attendance-common-dropdown"
+              value={statusFilter}
+              options={STATUS_OPTIONS}
+              onChange={setStatusFilter}
+              placeholder="Select Status"
+            />
+          </div>
 
-                          <div>
-                            <strong>
-                              {record.student?.name ||
-                                "Unknown Student"}
-                            </strong>
-
-                            <span>
-                              {record.student?.email || "No email"}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* BATCH */}
-                      <td>
-                        <span className="attendance-batch-badge">
-                          {getRecordBatchLabel(record)}
-                        </span>
-                      </td>
-
-                      {/* DATE */}
-                      <td>{formatDate(record.date)}</td>
-
-                      {/* EDITABLE STATUS */}
-                      {/* CUSTOM STATUS DROPDOWN */}
-                      <td>
-                        <div
-                          className="attendance-custom-dropdown"
-                          onBlur={(e) => {
-                            if (!e.currentTarget.contains(e.relatedTarget)) {
-                              setOpenStatusMenuId(null);
-                            }
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className={`attendance-dropdown-trigger ${
-                              isPresent
-                                ? "present"
-                                : isAbsent
-                                  ? "absent"
-                                 : isLeave
-  ? "leave"
-  : "not-marked"
-                            }`}
-                            disabled={savingRecordId !== null}
-                            aria-haspopup="listbox"
-                            aria-expanded={openStatusMenuId === record._id}
-                            onClick={() =>
-                              setOpenStatusMenuId((previous) =>
-                                previous === record._id ? null : record._id
-                              )
-                            }
-                          >
-                            <span>
-                             {isPresent
-  ? "Present"
-  : isAbsent
-    ? "Absent"
-    : isLeave
-      ? "Leave"
-      : "Not Marked"}
-                            </span>
-
-                            <ChevronDown
-                              size={16}
-                              className={
-                                openStatusMenuId === record._id
-                                  ? "rotated"
-                                  : ""
-                              }
-                            />
-                          </button>
-
-                          {openStatusMenuId === record._id && (
-                            <div
-                              className="attendance-dropdown-menu"
-                              role="listbox"
-                            >
-                              {[
-                                {
-                                  value: "PRESENT",
-                                  label: "Present",
-                                  className: "present",
-                                },
-                                {
-                                  value: "ABSENT",
-                                  label: "Absent",
-                                  className: "absent",
-                                },
-                                {
-                                  value: "LEAVE",
-                                  label: "Leave",
-                                  className: "leave",
-                                },
-                              ].map((option) => (
-                                <button
-                                  key={option.value}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={status === option.value}
-                                  className={`attendance-dropdown-option ${
-                                    option.className
-                                  } ${
-                                    status === option.value ? "active" : ""
-                                  }`}
-                                  onClick={() => {
-                                    setOpenStatusMenuId(null);
-
-                                    if (status !== option.value) {
-                                      updateStudentAttendance(
-                                        record,
-                                        option.value
-                                      );
-                                    }
-                                  }}
-                                >
-                                  <span className="attendance-option-indicator" />
-                                  <span>{option.label}</span>
-
-                                  {status === option.value && (
-                                    <Check
-                                      size={16}
-                                      className="attendance-option-check"
-                                    />
-                                  )}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-
-                          {savingRecordId === record._id && (
-                            <small className="admin-attendance-saving">
-                              Saving...
-                            </small>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td
-                    colSpan="4"
-                    style={{
-                      textAlign: "center",
-                      padding: "35px",
-                    }}
-                  >
-                    No attendance records found
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
         </div>
       </div>
 
-      {/* ALERT MODAL */}
+      {/* BATCH SCHEDULE OVERRIDE */}
+
+      <div className="attendance-schedule-card">
+
+        <div className="attendance-schedule-header">
+          <div>
+            <h3>
+              <CalendarDays size={19} />
+              Batch Schedule Override
+            </h3>
+
+            <p>
+              Set a specific date as CLASS or OFF for the selected batch.
+            </p>
+          </div>
+
+          <div
+            className={`attendance-schedule-status ${
+              currentSchedule === "SELECT_BATCH"
+                ? "select-batch"
+                : currentSchedule.toLowerCase()
+            }`}
+          >
+            {currentSchedule === "SELECT_BATCH"
+              ? "Select Batch"
+              : currentSchedule}
+          </div>
+        </div>
+
+        {!isSpecificBatchSelected ? (
+
+          <div className="attendance-schedule-notice">
+            Please select a specific batch to manage its schedule.
+          </div>
+
+        ) : (
+
+          <>
+
+            <div className="attendance-schedule-controls">
+
+              <div className="attendance-filter-group">
+                <label>Selected Batch</label>
+
+                <div className="attendance-selected-batch">
+                  {getBatchLabel(selectedBatch)}
+
+                  {formatBatchTiming(selectedBatch) && (
+                    <span>
+                      {formatBatchTiming(selectedBatch)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="attendance-filter-group">
+                <label>
+                  Schedule for {formatDate(selectedDate)}
+                </label>
+
+                <CustomDropdown
+                  className="attendance-common-dropdown"
+                  value={scheduleStatus}
+                  options={SCHEDULE_OPTIONS}
+                  onChange={setScheduleStatus}
+                  disabled={scheduleSaving}
+                  placeholder="Select Schedule"
+                />
+              </div>
+
+              <div className="attendance-filter-group attendance-reason-group">
+                <label>Reason (Optional)</label>
+
+                <input
+                  type="text"
+                  value={scheduleReason}
+                  onChange={(event) =>
+                    setScheduleReason(event.target.value)
+                  }
+                  placeholder="Enter reason..."
+                  disabled={scheduleSaving}
+                />
+              </div>
+
+            </div>
+
+            <div className="attendance-schedule-actions">
+
+              <button
+                type="button"
+                className="attendance-save-schedule-btn"
+                onClick={saveScheduleOverride}
+                disabled={scheduleSaving}
+              >
+                <Save size={16} />
+                {scheduleSaving ? "Saving..." : "Save Schedule"}
+              </button>
+
+              <button
+                type="button"
+                className="attendance-reset-schedule-btn"
+                onClick={resetScheduleOverride}
+                disabled={scheduleSaving || !currentOverride}
+              >
+                <XCircle size={16} />
+                Reset to Weekly Schedule
+              </button>
+
+            </div>
+
+            {currentOverride ? (
+
+              <div className="attendance-override-info">
+                <CheckCircle2 size={16} />
+
+                <span>
+                  This date has a manual {currentOverride.status} override.
+
+                  {currentOverride.reason
+                    ? ` Reason: ${currentOverride.reason}`
+                    : ""}
+                </span>
+              </div>
+
+            ) : (
+
+              <div className="attendance-override-info">
+                <Clock size={16} />
+                This date is following the normal weekly schedule.
+              </div>
+
+            )}
+
+          </>
+
+        )}
+
+      </div>
+
+      {/* ATTENDANCE TABLE */}
+
+      <div
+        className="attendance-table-card"
+        id="attendance-table-section"
+      >
+
+        <div className="attendance-table-header">
+          <div>
+            <h3>Student Attendance</h3>
+
+            <p>
+              {formatDate(selectedDate)}
+
+              {isSpecificBatchSelected
+                ? ` • ${getBatchLabel(selectedBatch)}`
+                : ""}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="attendance-mark-btn"
+            onClick={loadAttendanceStudents}
+            disabled={!canMarkAttendance || attendanceLoading}
+            title={
+              !isSpecificBatchSelected
+                ? "Please select a specific batch first."
+                : currentSchedule === "OFF"
+                ? "Attendance is disabled because this date is OFF."
+                : "Mark attendance"
+            }
+          >
+            <Check size={17} />
+            Mark Attendance
+          </button>
+        </div>
+
+        {currentSchedule === "OFF" && isSpecificBatchSelected && (
+
+          <div className="attendance-off-notice">
+            <XCircle size={18} />
+
+            <div>
+              <strong>OFF Day</strong>
+              <p>
+                Attendance marking is disabled for this batch on this date.
+              </p>
+            </div>
+          </div>
+
+        )}
+
+        {currentSchedule === "SELECT_BATCH" && (
+
+          <div className="attendance-schedule-notice">
+            Select a specific batch to view its attendance schedule and mark attendance.
+          </div>
+
+        )}
+
+        {error && (
+          <div className="attendance-error-message">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+
+          <div className="attendance-loading">
+            Loading attendance...
+          </div>
+
+        ) : error ? (
+
+          <div className="attendance-empty-state">
+            <XCircle size={35} />
+            <h3>Unable to load attendance</h3>
+            <p>{error}</p>
+
+            <button
+              type="button"
+              className="attendance-save-btn"
+              onClick={() => setRefreshKey((previous) => previous + 1)}
+            >
+              Retry
+            </button>
+          </div>
+
+        ) : filteredRecords.length === 0 ? (
+
+          <div className="attendance-empty-state">
+            <CalendarDays size={35} />
+            <h3>No attendance records found</h3>
+            <p>
+              There are no attendance records for the selected filters.
+            </p>
+          </div>
+
+        ) : (
+
+          <div className="attendance-table-wrapper">
+
+            <table className="attendance-table">
+
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Student ID</th>
+                  <th>Batch</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+
+                {filteredRecords.map((record) => {
+                  const student = getStudentFromRecord(record);
+                  const batch = getBatchFromRecord(record);
+
+                  return (
+                    <tr key={record._id}>
+
+                      <td>
+                        <div className="attendance-student-cell">
+                          <ProfileAvatar
+                            user={student}
+                            size="36px"
+                          />
+
+                          <span>
+                            {student.name ||
+                              record.studentName ||
+                              "Unknown Student"}
+                          </span>
+                        </div>
+                      </td>
+
+                      <td>
+                        {student.studentId ||
+                          record.studentCode ||
+                          "-"}
+                      </td>
+
+                      <td>
+                        {getBatchLabel(batch)}
+                      </td>
+
+                      <td>
+                        {formatDate(
+                          String(record.date || "").slice(0, 10)
+                        )}
+                      </td>
+
+                      <td>
+                        <span
+                          className={`attendance-status-badge ${getStatusClass(
+                            record.status
+                          )}`}
+                        >
+                          {record.status || "PENDING"}
+                        </span>
+                      </td>
+
+                      <td>
+                        <div className="attendance-status-action">
+
+                          <CustomDropdown
+                            className="attendance-record-dropdown"
+                            value={String(
+                              record.status || ""
+                            ).toUpperCase()}
+                            options={ATTENDANCE_OPTIONS}
+                            onChange={(status) =>
+                              updateStudentAttendance(record, status)
+                            }
+                            disabled={
+                              savingRecordId === record._id ||
+                              !canMarkAttendance
+                            }
+                            placeholder={
+                              savingRecordId === record._id
+                                ? "Saving..."
+                                : "Change Status"
+                            }
+                          />
+
+                        </div>
+                      </td>
+
+                    </tr>
+                  );
+                })}
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+        )}
+
+        <div className="attendance-table-footer">
+          <span>
+            Showing {filteredRecords.length} records
+          </span>
+        </div>
+
+      </div>
+
+      {/* BULK ATTENDANCE MODAL */}
+
+      {attendanceFormOpen && (
+
+        <div className="attendance-modal-overlay">
+
+          <div className="attendance-modal">
+
+            <div className="attendance-modal-header">
+
+              <div>
+                <h3>Mark Attendance</h3>
+
+                <p>
+                  {getBatchLabel(selectedBatch)}
+                  {" • "}
+                  {formatDate(selectedDate)}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="attendance-modal-close"
+                onClick={() => setAttendanceFormOpen(false)}
+                aria-label="Close"
+              >
+                <X size={20} />
+              </button>
+
+            </div>
+
+            {attendanceLoading ? (
+
+              <div className="attendance-loading">
+                Loading students...
+              </div>
+
+            ) : attendanceFormError ? (
+
+              <div className="attendance-error-message">
+                {attendanceFormError}
+              </div>
+
+            ) : (
+
+              <>
+
+                <div className="attendance-modal-body">
+
+                  {attendanceStudents.length === 0 ? (
+
+                    <div className="attendance-empty-state">
+                      No students found in this batch.
+                    </div>
+
+                  ) : (
+
+                    attendanceStudents.map((student) => (
+
+                      <div
+                        className="attendance-bulk-student"
+                        key={student._id}
+                      >
+
+                        <div className="attendance-student-cell">
+
+                          <ProfileAvatar
+                            user={student}
+                            size="36px"
+                          />
+
+                          <div>
+                            <strong>{student.name}</strong>
+
+                            <small>
+                              {student.studentId || ""}
+                            </small>
+                          </div>
+
+                        </div>
+
+                        <CustomDropdown
+                          className="attendance-bulk-dropdown"
+                          value={student.attendanceStatus}
+                          options={ATTENDANCE_OPTIONS}
+                          onChange={(status) =>
+                            updateBulkStudentStatus(
+                              student._id,
+                              status
+                            )
+                          }
+                          disabled={attendanceSaving}
+                        />
+
+                      </div>
+
+                    ))
+
+                  )}
+
+                </div>
+
+                {attendanceFormError && (
+                  <div className="attendance-error-message">
+                    {attendanceFormError}
+                  </div>
+                )}
+
+                <div className="attendance-modal-footer">
+
+                  <button
+                    type="button"
+                    className="attendance-cancel-btn"
+                    onClick={() => setAttendanceFormOpen(false)}
+                    disabled={attendanceSaving}
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    className="attendance-save-btn"
+                    onClick={saveBulkAttendance}
+                    disabled={
+                      attendanceSaving ||
+                      attendanceStudents.length === 0 ||
+                      currentSchedule !== "CLASS"
+                    }
+                  >
+                    <Save size={16} />
+
+                    {attendanceSaving
+                      ? "Saving..."
+                      : "Save Attendance"}
+                  </button>
+
+                </div>
+
+              </>
+
+            )}
+
+          </div>
+
+        </div>
+
+      )}
+
+      {/* EXPORT MODAL */}
+
+      {exportModalOpen && (
+
+        <div className="attendance-modal-overlay">
+
+          <div className="attendance-modal attendance-export-modal">
+
+            <div className="attendance-modal-header">
+
+              <div>
+                <h3>Export Attendance Report</h3>
+                <p>Download attendance records as CSV.</p>
+              </div>
+
+              <button
+                type="button"
+                className="attendance-modal-close"
+                onClick={() => setExportModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={20} />
+              </button>
+
+            </div>
+
+            <div className="attendance-modal-body">
+
+              <div className="attendance-filter-group">
+                <label>Batch</label>
+
+                <CustomDropdown
+                  className="attendance-common-dropdown"
+                  value={exportBatchId}
+                  options={exportBatchOptions}
+                  onChange={setExportBatchId}
+                  placeholder="Select Batch"
+                />
+              </div>
+
+              <div className="attendance-filter-group">
+                <label>Start Date</label>
+
+                <input
+                  type="date"
+                  value={exportStartDate}
+                  onChange={(event) =>
+                    setExportStartDate(event.target.value)
+                  }
+                />
+              </div>
+
+              <div className="attendance-filter-group">
+                <label>End Date</label>
+
+                <input
+                  type="date"
+                  value={exportEndDate}
+                  onChange={(event) =>
+                    setExportEndDate(event.target.value)
+                  }
+                />
+              </div>
+
+            </div>
+
+            <div className="attendance-modal-footer">
+
+              <button
+                type="button"
+                className="attendance-cancel-btn"
+                onClick={() => setExportModalOpen(false)}
+                disabled={exportLoading}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                className="attendance-save-btn"
+                onClick={handleExportAttendance}
+                disabled={exportLoading}
+              >
+                <Download size={16} />
+
+                {exportLoading
+                  ? "Exporting..."
+                  : "Download CSV"}
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      )}
+
+      {/* ALERT */}
+
       <AlertModal
         isOpen={alert.isOpen}
-        onClose={() =>
-          setAlert((previous) => ({
-            ...previous,
-            isOpen: false,
-          }))
-        }
         type={alert.type}
         title={alert.title}
         message={alert.message}
+        onClose={closeAlert}
       />
+
     </div>
   );
 };

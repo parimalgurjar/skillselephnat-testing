@@ -913,3 +913,26 @@
   flex-shrink: 0;
   color: #d99a0b;
 }
+.teacher-off-day-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.teacher-off-day-notice strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.teacher-off-day-notice p {
+  margin: 0;
+  font-size: 12px;
+  color: #7f1d1d;
+}

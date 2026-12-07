@@ -236,16 +236,24 @@ const TeacherStudents = () => {
     (student) => student.performance != null
   );
 
-  const averageAttendance =
-    attendanceStudents.length > 0
-      ? Math.round(
-          attendanceStudents.reduce(
-            (total, student) =>
-              total + Number(student.attendance),
-            0
-          ) / attendanceStudents.length
-        )
-      : 0;
+  const totalPresent = matchingStudents.reduce(
+  (sum, student) =>
+    sum + Number(student.attendanceStats?.present || 0),
+  0
+);
+
+const totalEligibleAttendance = matchingStudents.reduce(
+  (sum, student) =>
+    sum + Number(student.attendanceStats?.total || 0),
+  0
+);
+
+const averageAttendance =
+  totalEligibleAttendance > 0
+    ? Math.round(
+        (totalPresent / totalEligibleAttendance) * 100
+      )
+    : 0;
 
   const averagePerformance =
     performanceStudents.length > 0

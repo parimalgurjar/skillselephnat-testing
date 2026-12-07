@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
-
+import AlertModal from "../../components/common/AlertModal";
 import {
   ClipboardCheck,
   CheckCircle2,
@@ -27,7 +27,8 @@ const StudentTaskReport = () => {
   const [selectedImages, setSelectedImages] = useState({});
 
   const [activeFilter, setActiveFilter] = useState("ALL");
-
+const [alert, setAlert] = useState(null);
+const submittingTaskIdsRef = useRef(new Set());
   const progressSectionRef = useRef(null);
 
   /* FETCH MY TASK REPORT */
@@ -64,62 +65,86 @@ const StudentTaskReport = () => {
 
   /* SUBMIT TASK FOR APPROVAL */
 
-  const handleSubmitTask = async (taskId) => {
-    try {
-      setSubmittingTaskId(taskId);
-      setError("");
+  /* SUBMIT TASK FOR APPROVAL */
 
-      const formData = new FormData();
+const handleSubmitTask = async (taskId) => {
+  // Prevent duplicate clicks for the same task.
+  if (submittingTaskIdsRef.current.has(taskId)) {
+    return;
+  }
 
-      formData.append(
-        "submissionLink",
-        submissionLinks[taskId] || ""
-      );
+  submittingTaskIdsRef.current.add(taskId);
 
-      (selectedImages[taskId] || []).forEach((file) => {
-        formData.append("images", file);
-      });
+  try {
+    setSubmittingTaskId(taskId);
+    setError("");
+    setAlert(null);
 
-      const response = await api.post(
-        `/task-report/tasks/${taskId}/submit`,
-        formData,
-        {
-          timeout: 120000,
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
-      );
+    const formData = new FormData();
 
-      if (!response.data?.success) {
-        throw new Error(
-          response.data?.message || "Unable to submit task"
-        );
+    formData.append(
+      "submissionLink",
+      submissionLinks[taskId] || ""
+    );
+
+    (selectedImages[taskId] || []).forEach((file) => {
+      formData.append("images", file);
+    });
+
+    const response = await api.post(
+      `/task-report/tasks/${taskId}/submit`,
+      formData,
+      {
+        timeout: 120000,
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
       }
+    );
 
-      setSubmissionLinks((previous) => ({
-        ...previous,
-        [taskId]: "",
-      }));
-
-      setSelectedImages((previous) => ({
-        ...previous,
-        [taskId]: [],
-      }));
-
-      await fetchMyTaskReport();
-    } catch (error) {
-      console.error("Submit Task Error:", error);
-
-      setError(
-        error.response?.data?.message ||
-          error.message ||
-          "Unable to submit task"
+    if (!response.data?.success) {
+      throw new Error(
+        response.data?.message || "Unable to submit task"
       );
-    } finally {
-      setSubmittingTaskId(null);
     }
-  };
+
+    // Clear submitted form fields.
+    setSubmissionLinks((previous) => ({
+      ...previous,
+      [taskId]: "",
+    }));
+
+    setSelectedImages((previous) => ({
+      ...previous,
+      [taskId]: [],
+    }));
+
+    // Refresh task status from backend.
+    await fetchMyTaskReport();
+
+    // Show confirmation popup.
+    setAlert({
+      type: "success",
+      title: "Task Submitted Successfully!",
+      message:
+        "Your task has been sent for approval. You will be notified once your teacher reviews it.",
+    });
+  } catch (error) {
+    console.error("Submit Task Error:", error);
+
+    setAlert({
+      type: "error",
+      title: "Submission Failed",
+      message:
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to submit your task. Please try again.",
+    });
+  } finally {
+    submittingTaskIdsRef.current.delete(taskId);
+    setSubmittingTaskId(null);
+  }
+};
 
   /* STATUS CONFIG */
 
@@ -689,6 +714,14 @@ const StudentTaskReport = () => {
           )}
         </>
       )}
+      <AlertModal
+  isOpen={Boolean(alert)}
+  onClose={() => setAlert(null)}
+  type={alert?.type || "info"}
+  title={alert?.title || ""}
+  message={alert?.message || ""}
+  buttonText="Got it"
+/>
     </div>
   );
 };

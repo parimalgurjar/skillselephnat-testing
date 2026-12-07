@@ -238,3 +238,30 @@ export const exportAttendanceReport = async ({
     );
   }
 };
+/* =====================================================
+   ADMIN - UPDATE BATCH ATTENDANCE SCHEDULE
+===================================================== */
+
+export const updateAttendanceSchedule = async ({
+  batchId,
+  date,
+  status,
+  reason = "",
+}) => {
+  try {
+    const response = await api.post("/attendance/schedule", {
+      batchId,
+      date,
+      status,
+      reason,
+    });
+
+    return response.data;
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.message ||
+        error.message ||
+        "Unable to update attendance schedule"
+    );
+  }
+};

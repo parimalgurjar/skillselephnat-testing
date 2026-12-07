@@ -75,6 +75,8 @@ const TeacherAttendance = () => {
   });
 
   const [students, setStudents] = useState([]);
+  const [isOffDay, setIsOffDay] = useState(false);
+const [dayType, setDayType] = useState("CLASS");
   const [attendanceMeta, setAttendanceMeta] = useState(
     DEFAULT_ATTENDANCE_META
   );
@@ -218,12 +220,24 @@ const TeacherAttendance = () => {
 
         if (!active) return;
 
-        setAttendanceMeta(
-          response.data?.attendanceMeta || DEFAULT_ATTENDANCE_META
-        );
+        const offDay = Boolean(response.data?.isOffDay);
 
-        const fetchedStudents = response.data?.students || [];
-        setStudents(fetchedStudents.map(formatStudent));
+setIsOffDay(offDay);
+setDayType(response.data?.dayType || "CLASS");
+
+setAttendanceMeta(
+  response.data?.attendanceMeta || DEFAULT_ATTENDANCE_META
+);
+
+if (offDay) {
+  setStudents([]);
+  setHasUnsavedChanges(false);
+  setAutoSaveStatus("idle");
+  return;
+}
+
+const fetchedStudents = response.data?.students || [];
+setStudents(fetchedStudents.map(formatStudent));
       } catch (error) {
         if (!active) return;
 
@@ -232,6 +246,11 @@ const TeacherAttendance = () => {
           error.response?.data?.message || "Unable to load students"
         );
         setStudents([]);
+        setIsOffDay(false);
+setDayType("CLASS");
+setAttendanceMeta(DEFAULT_ATTENDANCE_META);
+setHasUnsavedChanges(false);
+setAutoSaveStatus("idle");
       } finally {
         if (active) setStudentsLoading(false);
       }
@@ -247,12 +266,14 @@ const TeacherAttendance = () => {
   // UPDATE ATTENDANCE
   const updateAttendance = (id, status) => {
     if (
-      !isActiveBatch(selectedBatch) ||
-      !attendanceMeta.canEdit ||
-      savingRef.current
-    ) {
-      return;
-    }
+  isOffDay ||
+  !isActiveBatch(selectedBatch) ||
+  !attendanceMeta.canEdit ||
+  savingRef.current
+) {
+  return;
+}
+  
 
     const currentStudent = students.find(
       (student) => student.id === id
@@ -284,12 +305,14 @@ const TeacherAttendance = () => {
   // Approved Leave students remain on Leave.
   const markAllPresent = () => {
     if (
-      !isActiveBatch(selectedBatch) ||
-      !attendanceMeta.canEdit ||
-      savingRef.current
-    ) {
-      return;
-    }
+  isOffDay ||
+  !isActiveBatch(selectedBatch) ||
+  !attendanceMeta.canEdit ||
+  savingRef.current
+) {
+  return;
+}
+   
 
     const hasChanges = students.some(
       (student) =>
@@ -320,10 +343,10 @@ const TeacherAttendance = () => {
     );
 
     // Final frontend protection before API request.
-    if (!isActiveBatch(batchToSave)) {
+    if (!isActiveBatch(batchToSave) || isOffDay) {
       if (!silent) {
         setError(
-          "Completed or inactive batches cannot be marked for attendance."
+          "Attendance cannot be marked because this batch is OFF on the selected date."
         );
       }
 
@@ -441,10 +464,11 @@ const TeacherAttendance = () => {
   // AUTO-SAVE ATTENDANCE
   useEffect(() => {
     if (
-      !hasUnsavedChanges ||
-      autoSaveStatus === "error" ||
-      !attendanceMeta.canEdit ||
-      !isActiveBatch(selectedBatch) ||
+     !hasUnsavedChanges ||
+autoSaveStatus === "error" ||
+isOffDay ||
+!attendanceMeta.canEdit ||
+!isActiveBatch(selectedBatch) ||
       studentsLoading ||
       students.length === 0 ||
       saving
@@ -608,7 +632,19 @@ const TeacherAttendance = () => {
           {error}
         </div>
       )}
-
+{/* OFF DAY NOTICE */}
+{isOffDay && (
+  <div className="teacher-off-day-notice">
+    <CalendarDays size={20} />
+    <div>
+      <strong>No Class Scheduled</strong>
+      <p>
+        This batch is OFF on the selected date.
+        Attendance cannot be marked.
+      </p>
+    </div>
+  </div>
+)}
       {/* SUCCESS */}
       {successMessage && (
         <div

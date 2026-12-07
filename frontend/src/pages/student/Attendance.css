@@ -875,3 +875,390 @@
     transition-duration: 0.01ms !important;
   }
 }
+/* STUDENT CLASS SCHEDULE */
+
+.student-schedule-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 22px;
+  margin-bottom: 24px;
+}
+
+.student-schedule-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #011451;
+  margin-bottom: 18px;
+}
+
+.student-schedule-heading h3 {
+  margin: 0 0 5px;
+  font-size: 17px;
+}
+
+.student-schedule-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.student-schedule-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.student-schedule-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 5px;
+  border-radius: 9px;
+  text-align: center;
+}
+
+.student-schedule-day strong {
+  font-size: 11px;
+}
+
+.student-schedule-day span {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.student-schedule-day.class-day {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.student-schedule-day.off-day {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.student-schedule-overrides {
+  margin-top: 20px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 16px;
+}
+
+.student-schedule-overrides h4 {
+  color: #011451;
+  font-size: 13px;
+  margin: 0 0 10px;
+}
+
+.student-schedule-override {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.student-schedule-override strong {
+  color: #334155;
+  font-size: 12px;
+}
+
+.student-schedule-override p {
+  color: #64748b;
+  font-size: 11px;
+  margin: 4px 0 0;
+}
+
+.student-schedule-override span {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-radius: 20px;
+}
+
+.override-class {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.override-off {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.student-schedule-note {
+  margin: 14px 0 0;
+  color: #64748b;
+  font-size: 11px;
+}
+
+@media (max-width: 650px) {
+  .student-schedule-card {
+    padding: 15px;
+  }
+
+  .student-schedule-days {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* CLICKABLE ATTENDANCE CARDS */
+
+.attendance-page .attendance-stat-card {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid #e5e7eb;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.attendance-page .attendance-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgba(1, 20, 81, 0.10);
+}
+
+.attendance-page .attendance-stat-card:focus-visible {
+  outline: 3px solid #F6AF1D;
+  outline-offset: 3px;
+}
+
+.attendance-page .attendance-stat-card.active {
+  border-color: #F6AF1D;
+}
+
+.attendance-page #attendance-history {
+  scroll-margin-top: 25px;
+}
+
+.attendance-page .attendance-active-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #e5e7eb;
+  color: #011451;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.attendance-page .attendance-active-filter button {
+  border: none;
+  background: transparent;
+  color: #b77900;
+  font: inherit;
+  cursor: pointer;
+}
+
+.attendance-page .attendance-active-filter button:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 576px) {
+  .attendance-page .attendance-active-filter {
+    padding: 12px;
+  }
+}
+
+/* =========================================
+   PREMIUM COLORFUL ATTENDANCE STAT CARDS
+========================================= */
+
+.attendance-page .attendance-stat-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 168px;
+  width: 100%;
+  padding: 25px 22px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  background: #ffffff;
+  box-shadow: 0 5px 18px rgba(1, 20, 81, 0.045);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+
+/* Decorative background circle */
+.attendance-page .attendance-stat-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 145px;
+  height: 145px;
+  right: -48px;
+  bottom: -65px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  transition: transform 0.3s ease;
+}
+
+.attendance-page .attendance-stat-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 14px 30px rgba(1, 20, 81, 0.12);
+}
+
+.attendance-page .attendance-stat-card:hover::after {
+  transform: scale(1.3);
+}
+
+/* Card headings */
+.attendance-page .attendance-stat-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.attendance-page .attendance-stat-top > span {
+  font-size: 14px;
+  font-weight: 700;
+  color: #24324b;
+}
+
+/* Card numbers */
+.attendance-page .attendance-stat-card h2 {
+  position: relative;
+  z-index: 1;
+  margin: 22px 0 7px;
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 800;
+  color: #011451;
+}
+
+/* Card subtitles */
+.attendance-page .attendance-stat-card p {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #65738b;
+}
+
+/* Icon containers */
+.attendance-page .attendance-stat-icon {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  transition: transform 0.25s ease;
+}
+
+.attendance-page .attendance-stat-card:hover .attendance-stat-icon {
+  transform: rotate(-8deg) scale(1.08);
+}
+
+/* 1. Overall Attendance - Blue */
+.attendance-page .attendance-stat-card:nth-child(1) {
+  background: linear-gradient(135deg, #eef4ff 0%, #dce9ff 100%);
+  border-color: #d6e4ff;
+}
+
+.attendance-page .attendance-stat-card:nth-child(1)
+.attendance-stat-icon {
+  background: #d3e2ff;
+  color: #2563eb;
+}
+
+/* 2. Classes Attended - Green */
+.attendance-page .attendance-stat-card:nth-child(2) {
+  background: linear-gradient(135deg, #e9fff4 0%, #ccf7df 100%);
+  border-color: #c4efd6;
+}
+
+.attendance-page .attendance-stat-card:nth-child(2)
+.attendance-stat-icon {
+  background: #baf0d0;
+  color: #079455;
+}
+
+/* 3. Classes Absent - Red */
+.attendance-page .attendance-stat-card:nth-child(3) {
+  background: linear-gradient(135deg, #fff0f0 0%, #ffdddd 100%);
+  border-color: #ffd5d5;
+}
+
+.attendance-page .attendance-stat-card:nth-child(3)
+.attendance-stat-icon {
+  background: #ffd0d0;
+  color: #dc2626;
+}
+
+/* 4. Classes on Leave - Orange */
+.attendance-page .attendance-stat-card:nth-child(4) {
+  background: linear-gradient(135deg, #fff7e8 0%, #ffebc6 100%);
+  border-color: #ffe5b5;
+}
+
+.attendance-page .attendance-stat-card:nth-child(4)
+.attendance-stat-icon {
+  background: #ffe2aa;
+  color: #d97706;
+}
+
+/* 5. Required Attendance - Purple */
+.attendance-page .attendance-stat-card:nth-child(5) {
+  background: linear-gradient(135deg, #f4efff 0%, #e6dcff 100%);
+  border-color: #e1d4ff;
+}
+
+.attendance-page .attendance-stat-card:nth-child(5)
+.attendance-stat-icon {
+  background: #ded0ff;
+  color: #7c3aed;
+}
+
+/* Selected card */
+.attendance-page .attendance-stat-card.active {
+  border: 2px solid #011451;
+  box-shadow: 0 8px 24px rgba(1, 20, 81, 0.15);
+}
+
+/* Keyboard accessibility */
+.attendance-page .attendance-stat-card:focus-visible {
+  outline: 3px solid #f6af1d;
+  outline-offset: 4px;
+}
+
+/* Mobile responsive */
+@media (max-width: 576px) {
+  .attendance-page .attendance-stat-card {
+    min-height: 145px;
+    padding: 18px 15px;
+    border-radius: 15px;
+  }
+
+  .attendance-page .attendance-stat-card h2 {
+    font-size: 27px;
+    margin-top: 17px;
+  }
+
+  .attendance-page .attendance-stat-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+  }
+
+  .attendance-page .attendance-stat-top > span {
+    font-size: 12px;
+  }
+}

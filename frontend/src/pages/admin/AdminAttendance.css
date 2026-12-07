@@ -1,148 +1,184 @@
 
-/* ==========================================
-   ADMIN ATTENDANCE — RESPONSIVE CSS
-   Fully scoped: Admin Attendance only
-========================================== */
+/* =====================================================
+   SKILLSELEPHANT - ADMIN ATTENDANCE
+   Complete Responsive Stylesheet
+   Brand: #011451 | #F6AF1D
+===================================================== */
 
 .admin-attendance-page,
-.admin-attendance-page *,
-.admin-attendance-page *::before,
-.admin-attendance-page *::after {
+.admin-attendance-page * {
   box-sizing: border-box;
 }
 
 .admin-attendance-page {
   width: 100%;
-  max-width: 100%;
   min-width: 0;
   color: #334155;
+  font-family: inherit;
 }
 
-/* HEADER */
+.admin-attendance-page button,
+.admin-attendance-page input {
+  font-family: inherit;
+}
 
-.admin-attendance-page .admin-attendance-header {
+.admin-attendance-page button {
+  cursor: pointer;
+}
+
+.admin-attendance-page button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ================= PAGE HEADER ================= */
+
+.admin-attendance-page .attendance-page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  width: 100%;
-  margin-bottom: 26px;
+  gap: 20px;
+  margin-bottom: 22px;
 }
 
-.admin-attendance-page .admin-attendance-header > div {
-  min-width: 0;
-}
-
-.admin-attendance-page .admin-page-label {
-  display: inline-block;
-  color: #f6af1d;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.7px;
-  text-transform: uppercase;
-}
-
-.admin-attendance-page .admin-attendance-header h1 {
+.admin-attendance-page .attendance-page-header h1 {
+  margin: 0 0 6px;
   color: #011451;
-  font-size: clamp(24px, 3vw, 30px);
+  font-size: clamp(22px, 2.5vw, 27px);
   font-weight: 800;
-  line-height: 1.25;
-  margin: 7px 0;
+  line-height: 1.3;
 }
 
-.admin-attendance-page .admin-attendance-header p {
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1.6;
+.admin-attendance-page .attendance-page-header p {
   margin: 0;
+  color: #718096;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
-/* EXPORT BUTTON */
+.admin-attendance-page .attendance-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
 
-.admin-attendance-page .attendance-export-btn {
-  min-height: 43px;
-  padding: 0 18px;
-  border: none;
-  border-radius: 9px;
-  background: #f6af1d;
-  color: #011451;
+/* ================= BUTTONS ================= */
+
+.admin-attendance-page .attendance-export-btn,
+.admin-attendance-page .attendance-mark-btn,
+.admin-attendance-page .attendance-save-schedule-btn,
+.admin-attendance-page .attendance-reset-schedule-btn,
+.admin-attendance-page .attendance-save-btn,
+.admin-attendance-page .attendance-cancel-btn {
+  min-height: 42px;
+  padding: 0 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-family: inherit;
+  border-radius: 9px;
   font-size: 12px;
   font-weight: 750;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: all 0.2s ease;
+  transition: 0.2s ease;
+}
+
+.admin-attendance-page .attendance-export-btn {
+  background: #f6af1d;
+  border: 1px solid #f6af1d;
+  color: #011451;
 }
 
 .admin-attendance-page .attendance-export-btn:hover {
   background: #e9a00d;
-  transform: translateY(-2px);
+  border-color: #e9a00d;
+  transform: translateY(-1px);
 }
 
-/* STATISTICS GRID */
+.admin-attendance-page .attendance-mark-btn {
+  background: #f6af1d;
+  border: 1px solid #f6af1d;
+  color: #011451;
+}
+
+.admin-attendance-page .attendance-mark-btn:hover:not(:disabled) {
+  background: #e9a00d;
+}
+
+.admin-attendance-page .attendance-save-schedule-btn,
+.admin-attendance-page .attendance-save-btn {
+  background: #011451;
+  border: 1px solid #011451;
+  color: #ffffff;
+}
+
+.admin-attendance-page .attendance-save-schedule-btn:hover:not(:disabled),
+.admin-attendance-page .attendance-save-btn:hover:not(:disabled) {
+  background: #102b72;
+}
+
+.admin-attendance-page .attendance-reset-schedule-btn {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+}
+
+.admin-attendance-page .attendance-reset-schedule-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.admin-attendance-page .attendance-cancel-btn {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+}
+
+.admin-attendance-page .attendance-cancel-btn:hover {
+  background: #f8fafc;
+}
+
+/* ================= STATISTICS ================= */
 
 .admin-attendance-page .attendance-stats-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 24px;
+  gap: 13px;
+  margin-bottom: 22px;
 }
 
 .admin-attendance-page .attendance-stat-card {
+  min-width: 0;
+  min-height: 90px;
+  padding: 16px;
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
-  min-width: 0;
-  min-height: 108px;
-  padding: 16px 13px;
-  border: 1px solid #e5eaf1;
-  border-radius: 14px;
   background: #ffffff;
-  overflow: hidden;
-  text-align: left;
-  font-family: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  border: 1px solid #e8edf3;
+  border-radius: 13px;
+  box-shadow: 0 3px 12px rgba(1, 20, 81, 0.025);
+  transition: 0.2s ease;
 }
 
 .admin-attendance-page .attendance-stat-card:hover {
-  border-color: #f6af1d;
-  transform: translateY(-3px);
-  box-shadow: 0 9px 24px rgba(1, 20, 81, 0.07);
-}
-
-.admin-attendance-page .attendance-stat-card.selected {
-  border-color: #f6af1d;
-  background: #fffcf4;
-  box-shadow: inset 0 0 0 1px #f6af1d;
-}
-
-.admin-attendance-page .attendance-stat-card:focus-visible {
-  outline: 3px solid rgba(246, 175, 29, 0.3);
-  outline-offset: 3px;
+  border-color: #d5ddec;
+  transform: translateY(-2px);
+  box-shadow: 0 7px 20px rgba(1, 20, 81, 0.06);
 }
 
 .admin-attendance-page .attendance-stat-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
   width: 42px;
   height: 42px;
   min-width: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 11px;
 }
 
-.admin-attendance-page .attendance-stat-icon.navy {
-  background: #e8ebf5;
+.admin-attendance-page .attendance-stat-icon.blue {
+  background: #edf1fb;
   color: #011451;
 }
 
@@ -156,513 +192,164 @@
   color: #dc2626;
 }
 
-.admin-attendance-page .attendance-stat-icon.yellow {
+.admin-attendance-page .attendance-stat-icon.orange {
   background: #fff4dc;
   color: #d97706;
 }
 
+.admin-attendance-page .attendance-stat-icon.purple {
+  background: #f1edff;
+  color: #7651d6;
+}
+
 .admin-attendance-page .attendance-stat-card > div:last-child {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .admin-attendance-page .attendance-stat-card span {
-  color: #64748b;
-  font-size: 11px;
-  font-weight: 600;
+  color: #718096;
+  font-size: 10px;
+  font-weight: 650;
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
 
-.admin-attendance-page .attendance-stat-card strong {
-  color: #011451;
-  font-size: 22px;
+.admin-attendance-page .attendance-stat-card h2 {
+  margin: 0;
+  color: #263449;
+  font-size: 23px;
   font-weight: 800;
   line-height: 1.2;
 }
 
-.admin-attendance-page .attendance-stat-card small {
-  color: #94a3b8;
-  font-size: 9px;
-  line-height: 1.4;
+/* ================= FILTER CARD ================= */
+
+.admin-attendance-page .attendance-filter-card {
+  position: relative;
+  z-index: 40;
+  width: 100%;
+  margin-bottom: 20px;
+  padding: 18px;
+  overflow: visible;
+  background: #ffffff;
+  border: 1px solid #e8edf3;
+  border-radius: 14px;
+  box-shadow: 0 3px 13px rgba(1, 20, 81, 0.025);
 }
 
-/* MAIN MANAGEMENT CARD */
+.admin-attendance-page .attendance-filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr 1fr;
+  align-items: end;
+  gap: 14px;
+}
 
-.admin-attendance-page .attendance-management-card {
+.admin-attendance-page .attendance-filter-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-attendance-page .attendance-filter-group > label {
+  color: #475569;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.admin-attendance-page .attendance-filter-group > input,
+.admin-attendance-page .attendance-filter-group input[type="date"] {
   width: 100%;
   min-width: 0;
+  height: 43px;
+  padding: 0 12px;
   background: #ffffff;
-  border: 1px solid #e5eaf1;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 5px 18px rgba(1, 20, 81, 0.035);
-}
-
-.admin-attendance-page .attendance-card-header {
-  padding: 21px 22px;
-  border-bottom: 1px solid #e5eaf1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-card-header > div {
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-card-header h2 {
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
   color: #011451;
-  font-size: 17px;
-  font-weight: 750;
-  margin: 0 0 5px;
-}
-
-.admin-attendance-page .attendance-card-header p {
-  color: #94a3b8;
-  font-size: 11px;
-  line-height: 1.5;
-  margin: 0;
-}
-
-/* FILTERS */
-
-.admin-attendance-page .attendance-filters {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-filters select,
-.admin-attendance-page .attendance-filters input {
-  width: auto;
-  max-width: 100%;
-  min-width: 0;
-  height: 41px;
-  padding: 0 11px;
-  border: 1px solid #e5eaf1;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #011451;
-  font-family: inherit;
   font-size: 12px;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: 0.2s ease;
 }
 
-.admin-attendance-page .attendance-filters select:focus,
-.admin-attendance-page .attendance-filters input:focus {
+.admin-attendance-page .attendance-filter-group > input:focus {
   border-color: #011451;
-  box-shadow: 0 0 0 3px rgba(1, 20, 81, 0.06);
+  box-shadow: 0 0 0 3px rgba(1, 20, 81, 0.07);
 }
 
-/* SEARCH ROW */
+.admin-attendance-page .attendance-filter-group input::placeholder {
+  color: #94a3b8;
+}
 
-.admin-attendance-page .attendance-search-row {
-  padding: 16px 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
+/* ================= SEARCH ================= */
+
+.admin-attendance-page .attendance-search-input {
+  width: 100%;
+  height: 43px;
   min-width: 0;
-}
-
-.admin-attendance-page .attendance-search {
+  padding: 0 12px;
   display: flex;
   align-items: center;
   gap: 9px;
-  width: min(100%, 360px);
-  min-width: 0;
-  height: 42px;
-  padding: 0 13px;
-  border: 1px solid #e5eaf1;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
   border-radius: 9px;
   color: #94a3b8;
-  background: #ffffff;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: 0.2s ease;
 }
 
-.admin-attendance-page .attendance-search:focus-within {
+.admin-attendance-page .attendance-search-input:focus-within {
   border-color: #011451;
-  box-shadow: 0 0 0 3px rgba(1, 20, 81, 0.06);
+  box-shadow: 0 0 0 3px rgba(1, 20, 81, 0.07);
 }
 
-.admin-attendance-page .attendance-search svg {
+.admin-attendance-page .attendance-search-input svg {
   flex-shrink: 0;
 }
 
-.admin-attendance-page .attendance-search input {
+.admin-attendance-page .attendance-search-input input {
   width: 100%;
   min-width: 0;
-  flex: 1;
   height: 100%;
   padding: 0;
   border: none;
   outline: none;
   background: transparent;
   color: #011451;
-  font-family: inherit;
   font-size: 12px;
   box-shadow: none;
 }
 
-.admin-attendance-page .attendance-search input:focus {
+.admin-attendance-page .attendance-search-input input:focus {
   border: none;
   box-shadow: none;
 }
 
-.admin-attendance-page .attendance-search input::placeholder {
-  color: #94a3b8;
-}
+/* ================= CUSTOM DROPDOWN ================= */
 
-.admin-attendance-page .attendance-record-count {
-  color: #94a3b8;
-  font-size: 11px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* TABLE */
-
-.admin-attendance-page .attendance-table-wrapper {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-}
-
-.admin-attendance-page .admin-attendance-table {
-  width: 100%;
-  min-width: 750px;
-  border-collapse: collapse;
-  border-spacing: 0;
-}
-
-.admin-attendance-page .admin-attendance-table th {
-  padding: 14px 18px;
-  background: #f8fafc;
-  color: #64748b;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.admin-attendance-page .admin-attendance-table td {
-  padding: 15px 18px;
-  border-bottom: 1px solid #eef0f3;
-  color: #475569;
-  font-size: 12px;
-  vertical-align: middle;
-}
-
-.admin-attendance-page .admin-attendance-table tbody tr {
-  transition: background 0.2s ease;
-}
-
-.admin-attendance-page .admin-attendance-table tbody tr:hover {
-  background: #fafcff;
-}
-
-.admin-attendance-page .admin-attendance-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-/* STUDENT PROFILE */
-
-.admin-attendance-page .attendance-student-profile {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 39px;
-  height: 39px;
-  border-radius: 50%;
-  background: #e8ebf5;
-  color: #011451;
-  font-weight: 800;
-  font-size: 12px;
-}
-
-.admin-attendance-page .attendance-student-profile > div:last-child {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-student-profile strong {
-  color: #011451;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.admin-attendance-page .attendance-student-profile span {
-  color: #94a3b8;
-  font-size: 10px;
-}
-
-/* BATCH BADGE */
-
-.admin-attendance-page .attendance-batch-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #e8ebf5;
-  color: #011451;
-  padding: 6px 10px;
-  border-radius: 20px;
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* ATTENDANCE STATUS */
-
-.admin-attendance-page .attendance-status {
-  width: fit-content;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: 20px;
-  font-size: 10px;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
-.admin-attendance-page .attendance-status.present {
-  background: #eaf8f0;
-  color: #16a34a;
-}
-
-.admin-attendance-page .attendance-status.absent {
-  background: #fff0f0;
-  color: #dc2626;
-}
-
-.admin-attendance-page .attendance-status.leave {
-  background: #fff7e6;
-  color: #d97706;
-  border: 1px solid #f5d08a;
-}
-
-/* ==========================================
-   TABLET
-========================================== */
-
-@media (max-width: 1200px) {
-  .admin-attendance-page .attendance-stats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .admin-attendance-page .attendance-card-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .admin-attendance-page .attendance-filters {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .admin-attendance-page .attendance-filters select,
-  .admin-attendance-page .attendance-filters input {
-    flex: 1 1 150px;
-  }
-}
-
-/* ==========================================
-   MOBILE
-========================================== */
-
-@media (max-width: 700px) {
-  .admin-attendance-page .admin-attendance-header {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 14px;
-    margin-bottom: 20px;
-  }
-
-  .admin-attendance-page .attendance-export-btn {
-    width: 100%;
-  }
-
-  .admin-attendance-page .attendance-stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .admin-attendance-page .attendance-stat-card {
-    min-height: 100px;
-    padding: 13px;
-    gap: 10px;
-  }
-
-  .admin-attendance-page .attendance-stat-icon {
-    width: 37px;
-    height: 37px;
-    min-width: 37px;
-    border-radius: 10px;
-  }
-
-  .admin-attendance-page .attendance-stat-icon svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .admin-attendance-page .attendance-stat-card strong {
-    font-size: 20px;
-  }
-
-  .admin-attendance-page .attendance-stat-card span {
-    font-size: 10px;
-  }
-
-  .admin-attendance-page .attendance-stat-card small {
-    font-size: 9px;
-  }
-
-  .admin-attendance-page .attendance-card-header {
-    padding: 17px;
-  }
-
-  .admin-attendance-page .attendance-filters {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .admin-attendance-page .attendance-filters select,
-  .admin-attendance-page .attendance-filters input {
-    width: 100%;
-    flex: none;
-  }
-
-  .admin-attendance-page .attendance-search-row {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 15px 17px;
-  }
-
-  .admin-attendance-page .attendance-search {
-    width: 100%;
-    max-width: 100%;
-  }
-
-  .admin-attendance-page .attendance-record-count {
-    align-self: flex-end;
-  }
-
-  .admin-attendance-page .admin-attendance-table {
-    min-width: 650px;
-  }
-}
-
-/* SMALL MOBILE */
-
-@media (max-width: 420px) {
-  .admin-attendance-page .attendance-stats-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .admin-attendance-page .attendance-stat-card {
-    min-height: 88px;
-    padding: 15px;
-  }
-
-  .admin-attendance-page .attendance-stat-card strong {
-    font-size: 22px;
-  }
-
-  .admin-attendance-page .attendance-management-card {
-    border-radius: 12px;
-  }
-}
-
-/* ACCESSIBILITY */
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-attendance-page *,
-  .admin-attendance-page *::before,
-  .admin-attendance-page *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-/* ADMIN ATTENDANCE EDIT DROPDOWN */
-.admin-attendance-page .admin-attendance-edit-select {
-  min-width: 125px;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #ffffff;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  outline: none;
-}
-
-.admin-attendance-page .admin-attendance-edit-select.present {
-  color: #15803d;
-  background: #f0fdf4;
-  border-color: #bbf7d0;
-}
-
-.admin-attendance-page .admin-attendance-edit-select.absent {
-  color: #dc2626;
-  background: #fef2f2;
-  border-color: #fecaca;
-}
-
-.admin-attendance-page .admin-attendance-edit-select.leave {
-  color: #b45309;
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-
-.admin-attendance-page .admin-attendance-edit-select:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.admin-attendance-page .admin-attendance-saving {
+.admin-attendance-page .attendance-common-dropdown,
+.admin-attendance-page .attendance-record-dropdown,
+.admin-attendance-page .attendance-bulk-dropdown {
+  position: relative;
   display: block;
-  margin-top: 5px;
-  color: #64748b;
-  font-size: 11px;
+  width: 100%;
+  min-width: 0;
+  z-index: 5;
 }
-/* CUSTOM ATTENDANCE DROPDOWN */
 
 .admin-attendance-page .attendance-custom-dropdown {
   position: relative;
-  display: inline-block;
-  min-width: 135px;
+  width: 100%;
+  min-width: 0;
 }
 
 .admin-attendance-page .attendance-dropdown-trigger {
-  width: 135px;
-  height: 40px;
+  width: 100%;
+  min-width: 0;
+  height: 43px;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -670,41 +357,37 @@
   gap: 10px;
   border: 1px solid #e2e8f0;
   border-radius: 9px;
-  background: #fff;
-  font-size: 13px;
+  background: #ffffff;
+  color: #011451;
+  font-size: 12px;
   font-weight: 650;
-  font-family: inherit;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  text-align: left;
+  transition: 0.2s ease;
 }
 
-.admin-attendance-page .attendance-dropdown-trigger.present {
-  color: #15803d;
-  background: #f0fdf4;
-  border-color: #bbf7d0;
+.admin-attendance-page .attendance-dropdown-trigger:hover:not(:disabled) {
+  border-color: #aab5cc;
 }
 
-.admin-attendance-page .attendance-dropdown-trigger.absent {
-  color: #dc2626;
-  background: #fef2f2;
-  border-color: #fecaca;
+.admin-attendance-page .attendance-dropdown-trigger:focus-visible {
+  outline: 3px solid rgba(246, 175, 29, 0.25);
+  border-color: #f6af1d;
 }
 
-.admin-attendance-page .attendance-dropdown-trigger.leave {
-  color: #b45309;
-  background: #fffbeb;
-  border-color: #fde68a;
-}
-
-.admin-attendance-page .attendance-dropdown-trigger:hover {
-  filter: brightness(0.97);
+.admin-attendance-page .attendance-dropdown-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .admin-attendance-page .attendance-dropdown-trigger svg {
+  flex-shrink: 0;
   transition: transform 0.2s ease;
 }
 
-.admin-attendance-page .attendance-dropdown-trigger svg.rotated {
+.admin-attendance-page .attendance-dropdown-trigger svg.rotated,
+.admin-attendance-page .attendance-dropdown-trigger svg.dropdown-rotated {
   transform: rotate(180deg);
 }
 
@@ -713,770 +396,67 @@
   cursor: not-allowed;
 }
 
-/* MENU */
-
-
-/* CUSTOM ATTENDANCE DROPDOWN MENU */
-
 .admin-attendance-page .attendance-dropdown-menu {
   position: absolute;
-  bottom: calc(100% + 7px);
-  top: auto;
-  right: 0;
-  width: 165px;
+  top: calc(100% + 7px);
+  left: 0;
+  right: auto;
+  width: 100%;
+  min-width: 150px;
+  max-height: 270px;
   padding: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: #ffffff;
-  border: 1px solid #e8edf5;
-  border-radius: 11px;
-  box-shadow: 0 12px 35px rgba(15, 23, 42, 0.16);
-  z-index: 9999;
-  animation: attendanceDropdownOpen 0.16s ease-out;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(1, 20, 81, 0.15);
+  z-index: 99999;
+  animation: attendanceDropdownOpen 0.16s ease;
 }
 
+.admin-attendance-page .attendance-dropdown-menu button,
 .admin-attendance-page .attendance-dropdown-option {
   width: 100%;
   min-height: 39px;
-  padding: 0 10px;
+  padding: 9px 11px;
   display: flex;
   align-items: center;
   gap: 9px;
   border: none;
   border-radius: 7px;
   background: transparent;
-  font-family: inherit;
-  font-size: 13px;
+  color: #334155;
+  font-size: 12px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: 0.15s ease;
 }
 
-
-@keyframes attendanceDropdownOpen {
-  from {
-    opacity: 0;
-    transform: translateY(-5px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* OPTIONS */
-
-.admin-attendance-page .attendance-dropdown-option {
-  width: 100%;
-  min-height: 39px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
+.admin-attendance-page .attendance-dropdown-menu button:hover,
 .admin-attendance-page .attendance-dropdown-option:hover {
-  background: #f8fafc;
+  background: #fff5dc;
+  color: #011451;
 }
 
-.admin-attendance-page .attendance-option-indicator {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.admin-attendance-page .attendance-dropdown-option.present {
-  color: #15803d;
-}
-
-.admin-attendance-page .attendance-dropdown-option.present
-.attendance-option-indicator {
-  background: #22c55e;
-}
-
-.admin-attendance-page .attendance-dropdown-option.absent {
-  color: #dc2626;
-}
-
-.admin-attendance-page .attendance-dropdown-option.absent
-.attendance-option-indicator {
-  background: #ef4444;
-}
-
-.admin-attendance-page .attendance-dropdown-option.leave {
-  color: #b45309;
-}
-
-.admin-attendance-page .attendance-dropdown-option.leave
-.attendance-option-indicator {
-  background: #f59e0b;
+.admin-attendance-page .attendance-dropdown-menu button:focus-visible {
+  outline: 2px solid #f6af1d;
+  outline-offset: -2px;
 }
 
 .admin-attendance-page .attendance-dropdown-option.active {
-  background: #f1f5f9;
+  background: #fff2d2;
+  color: #011451;
+  font-weight: 750;
 }
 
-.admin-attendance-page .attendance-option-check {
+.admin-attendance-page .attendance-dropdown-menu button svg {
   margin-left: auto;
-}
-
-.admin-attendance-page .admin-attendance-saving {
-  display: block;
-  margin-top: 5px;
-  color: #64748b;
-  font-size: 11px;
-}
-/* Not Marked Attendance */
-.attendance-dropdown-trigger.not-marked {
-  color: #64748b;
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-}
-
-/* =========================================
-   PREMIUM ADMIN ATTENDANCE MODAL
-========================================= */
-
-.admin-attendance-page .attendance-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: rgba(5, 16, 48, 0.62);
-  backdrop-filter: blur(5px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  animation: attendanceFadeIn 0.2s ease;
-}
-
-.admin-attendance-page .attendance-modal {
-  width: 100%;
-  max-width: 1050px;
-  max-height: 90vh;
-  background: #fff;
-  border-radius: 20px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  animation: attendanceModalIn 0.25s ease;
-}
-
-.attendance-modal-header {
-  padding: 25px 30px 20px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  border-bottom: 1px solid #edf0f5;
-}
-
-.attendance-modal-eyebrow {
-  color: #e99e00;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 1.2px;
-}
-
-.attendance-modal-header h2 {
-  color: #011451;
-  font-size: 23px;
-  font-weight: 800;
-  margin: 7px 0;
-}
-
-.attendance-modal-header p {
-  color: #718096;
-  font-size: 13px;
-  margin: 0;
-}
-
-.attendance-modal-close {
-  width: 38px;
-  height: 38px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #fff;
-  color: #475569;
-  font-size: 25px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.attendance-modal-close:hover {
-  background: #f1f5f9;
-}
-
-.attendance-modal-info {
-  margin: 20px 30px;
-  padding: 17px 20px;
-  background: #f7f9fd;
-  border: 1px solid #e8edf5;
-  border-radius: 12px;
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 20px;
-}
-
-.attendance-modal-info > div {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-
-.attendance-modal-info span {
-  color: #8a98ad;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.7px;
-}
-
-.attendance-modal-info strong {
-  color: #011451;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.attendance-modal-toolbar {
-  padding: 0 30px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-}
-
-.attendance-modal-toolbar h3 {
-  color: #011451;
-  font-size: 16px;
-  margin: 0 0 5px;
-}
-
-.attendance-modal-toolbar p {
-  color: #94a3b8;
-  font-size: 12px;
-  margin: 0;
-}
-
-.attendance-mark-all-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border: none;
-  border-radius: 9px;
-  background: #011451;
-  color: white;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.attendance-mark-all-btn:hover {
-  background: #102b72;
-}
-
-.attendance-modal-body {
-  padding: 0 30px;
-  overflow-y: auto;
-  min-height: 120px;
-  flex: 1;
-}
-
-.attendance-modal-student {
-  min-height: 75px;
-  padding: 12px 5px;
-  border-bottom: 1px solid #edf0f5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-}
-
-.attendance-student-details {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.attendance-student-avatar {
-  width: 42px;
-  height: 42px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: #e9edff;
-  color: #011451;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.attendance-student-text {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.attendance-student-text strong {
-  color: #263753;
-  font-size: 13px;
-  font-weight: 750;
-}
-
-.attendance-student-text span {
-  color: #94a3b8;
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.attendance-status-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex-shrink: 0;
 }
 
-.attendance-status-btn {
-  min-width: 100px;
-  height: 36px;
-  padding: 0 11px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: white;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: 0.18s ease;
-}
-
-.attendance-status-btn.present {
-  color: #16a34a;
-}
-
-.attendance-status-btn.present.active {
-  background: #dcfce7;
-  border-color: #86efac;
-}
-
-.attendance-status-btn.absent {
-  color: #dc2626;
-}
-
-.attendance-status-btn.absent.active {
-  background: #fee2e2;
-  border-color: #fca5a5;
-}
-
-.attendance-status-btn.leave {
-  color: #d97706;
-}
-
-.attendance-status-btn.leave.active {
-  background: #fef3c7;
-  border-color: #fcd34d;
-}
-
-.attendance-status-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.attendance-modal-footer {
-  min-height: 76px;
-  padding: 14px 30px;
-  border-top: 1px solid #edf0f5;
-  background: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-}
-
-.attendance-modal-footer > span {
-  color: #94a3b8;
-  font-size: 12px;
-}
-
-.attendance-modal-footer > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.attendance-cancel-btn,
-.attendance-save-btn {
-  height: 42px;
-  padding: 0 18px;
-  border-radius: 9px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 750;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.attendance-cancel-btn {
-  background: white;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
-}
-
-.attendance-save-btn {
-  background: #011451;
-  color: white;
-  border: none;
-}
-
-.attendance-save-btn:hover {
-  background: #102b72;
-}
-
-.attendance-save-btn:disabled,
-.attendance-cancel-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.attendance-modal-error {
-  margin: 0 30px 15px;
-  padding: 11px 14px;
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.attendance-modal-loading,
-.attendance-modal-empty {
-  padding: 55px 15px;
-  text-align: center;
-  color: #64748b;
-  font-size: 13px;
-}
-
-@keyframes attendanceFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes attendanceModalIn {
-  from {
-    opacity: 0;
-    transform: translateY(15px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* TABLET */
-@media (max-width: 768px) {
-  .admin-attendance-page .attendance-modal-overlay {
-    padding: 12px;
-  }
-
-  .admin-attendance-page .attendance-modal {
-    max-height: 94vh;
-    border-radius: 15px;
-  }
-
-  .attendance-modal-header,
-  .attendance-modal-toolbar {
-    padding-left: 18px;
-    padding-right: 18px;
-  }
-
-  .attendance-modal-info {
-    margin: 15px 18px;
-    padding: 14px;
-    gap: 12px;
-  }
-
-  .attendance-modal-body {
-    padding: 0 18px;
-  }
-
-  .attendance-modal-footer {
-    padding: 13px 18px;
-  }
-}
-
-/* MOBILE */
-@media (max-width: 560px) {
-  .attendance-modal-header h2 {
-    font-size: 19px;
-  }
-
-  .attendance-modal-info {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .attendance-modal-info > div:first-child {
-    grid-column: 1 / -1;
-  }
-
-  .attendance-modal-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .attendance-modal-student {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 12px;
-    padding: 15px 0;
-  }
-
-  .attendance-status-actions {
-    width: 100%;
-    gap: 6px;
-  }
-
-  .attendance-status-btn {
-    min-width: 0;
-    flex: 1;
-    padding: 0 5px;
-  }
-
-  .attendance-modal-footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .attendance-modal-footer > div {
-    width: 100%;
-  }
-
-  .attendance-modal-footer > div button {
-    flex: 1;
-  }
-}
-
-/* =========================================
-   ATTENDANCE MODAL - FINAL STYLE OVERRIDES
-========================================= */
-
-.admin-attendance-page .attendance-modal,
-.admin-attendance-page .attendance-modal * {
-  box-sizing: border-box;
-}
-
-.admin-attendance-page .attendance-modal {
-  isolation: isolate;
-}
-
-.admin-attendance-page .attendance-modal button {
-  font-family: inherit;
-  line-height: normal;
-  text-transform: none;
-  letter-spacing: normal;
-  box-shadow: none;
-  transform: none;
-}
-
-.admin-attendance-page .attendance-modal-close {
-  flex-shrink: 0;
-  padding: 0;
-  border: 1px solid #e2e8f0;
-  background: #fff;
-}
-
-.admin-attendance-page .attendance-mark-all-btn {
-  min-height: 42px;
-  padding: 0 18px;
-  background: #011451;
-  color: #fff;
-  border: none;
-  border-radius: 9px;
-}
-
-.admin-attendance-page .attendance-status-btn {
-  min-height: 38px;
-  padding: 0 12px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-}
-
-.admin-attendance-page .attendance-status-btn.present.active {
-  color: #15803d;
-  background: #dcfce7;
-  border-color: #86efac;
-}
-
-.admin-attendance-page .attendance-status-btn.absent.active {
-  color: #dc2626;
-  background: #fee2e2;
-  border-color: #fca5a5;
-}
-
-.admin-attendance-page .attendance-status-btn.leave.active {
-  color: #b45309;
-  background: #fef3c7;
-  border-color: #fcd34d;
-}
-
-.admin-attendance-page .attendance-save-btn {
-  min-height: 42px;
-  background: #011451;
-  color: #fff;
-  border: none;
-  border-radius: 9px;
-}
-
-.admin-attendance-page .attendance-cancel-btn {
-  min-height: 42px;
-  background: #fff;
-  color: #475569;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-}
-
-.admin-attendance-page .attendance-modal-body {
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-
-.admin-attendance-page .attendance-modal-footer {
-  position: relative;
-  flex-shrink: 0;
-  z-index: 2;
-}
-
-@media (max-width: 560px) {
-  .admin-attendance-page .attendance-status-actions {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .admin-attendance-page .attendance-status-btn {
-    width: 100%;
-    min-width: 0;
-    font-size: 10px;
-  }
-}
-/* ==========================================
-   MODERN CUSTOM BATCH SELECTOR
-========================================== */
-
-.admin-attendance-page .attendance-batch-select {
-  position: relative;
-  width: 330px;
-  max-width: 100%;
-  flex-shrink: 0;
-  z-index: 20;
-}
-
-.admin-attendance-page .attendance-batch-trigger {
-  width: 100%;
-  min-height: 48px;
-  padding: 8px 13px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 11px;
-  background: #ffffff;
-  color: #011451;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.admin-attendance-page .attendance-batch-trigger:hover,
-.admin-attendance-page .attendance-batch-trigger.active {
-  border-color: #011451;
-  box-shadow: 0 0 0 3px rgba(1, 20, 81, 0.06);
-}
-
-.admin-attendance-page .attendance-batch-trigger-content {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-batch-trigger-label {
-  font-size: 12px;
-  font-weight: 750;
-  color: #011451;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.admin-attendance-page .attendance-batch-trigger-subtitle {
-  font-size: 10px;
-  color: #94a3b8;
-}
-
-.admin-attendance-page .attendance-batch-trigger > svg {
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.admin-attendance-page .attendance-batch-trigger > svg.rotated {
-  transform: rotate(180deg);
-}
-
-/* BACKDROP */
-
-.admin-attendance-page .attendance-dropdown-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 21;
-  background: transparent;
-}
-
-/* DROPDOWN PANEL */
-
-.admin-attendance-page .attendance-batch-options {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  z-index: 22;
-  max-height: 330px;
-  overflow-y: auto;
-  padding: 6px;
-  background: #ffffff;
-  border: 1px solid #e5eaf1;
-  border-radius: 13px;
-  box-shadow: 0 14px 35px rgba(1, 20, 81, 0.14);
-  animation: batchDropdownOpen 0.18s ease;
-}
-
-@keyframes batchDropdownOpen {
+@keyframes attendanceDropdownOpen {
   from {
     opacity: 0;
     transform: translateY(-5px);
@@ -1487,262 +467,865 @@
   }
 }
 
-/* OPTIONS */
+/* ================= SCHEDULE CARD ================= */
 
-.admin-attendance-page .attendance-batch-option {
+.admin-attendance-page .attendance-schedule-card {
+  position: relative;
+  z-index: 20;
   width: 100%;
-  min-height: 57px;
-  padding: 9px 10px;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  color: #011451;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.18s ease;
-}
-
-.admin-attendance-page .attendance-batch-option:hover {
-  background: #f5f7fc;
-}
-
-.admin-attendance-page .attendance-batch-option.selected {
-  background: #fff8e8;
-}
-
-.admin-attendance-page .attendance-option-icon {
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9px;
-  background: #edf0f8;
-  color: #011451;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.admin-attendance-page .attendance-batch-option.selected
-.attendance-option-icon {
-  background: #fce8b5;
-}
-
-.admin-attendance-page .attendance-option-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-option-text strong {
-  color: #011451;
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1.4;
-}
-
-.admin-attendance-page .attendance-option-text small {
-  color: #94a3b8;
-  font-size: 10px;
-  line-height: 1.4;
-}
-
-.admin-attendance-page .attendance-option-check {
-  flex-shrink: 0;
-  color: #d99a0b;
-}
-
-/* MOBILE */
-
-@media (max-width: 900px) {
-  .admin-attendance-page .attendance-batch-select {
-    width: 100%;
-  }
-
-  .admin-attendance-page .attendance-batch-options {
-    max-height: 280px;
-  }
-}
-
-/* ==========================================
-   ATTENDANCE EXPORT MODAL
-========================================== */
-
-.admin-attendance-page .attendance-export-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: rgba(1, 20, 81, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  margin-bottom: 20px;
   padding: 20px;
-  backdrop-filter: blur(3px);
+  overflow: visible;
+  background: #ffffff;
+  border: 1px solid #e8edf3;
+  border-radius: 14px;
+  box-shadow: 0 3px 13px rgba(1, 20, 81, 0.025);
 }
 
-.admin-attendance-page .attendance-export-modal {
-  width: 100%;
-  max-width: 480px;
-  background: #fff;
-  border-radius: 16px;
-  padding: 25px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
-}
-
-.admin-attendance-page .attendance-export-modal-header {
+.admin-attendance-page .attendance-schedule-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 15px;
-  margin-bottom: 25px;
+  margin-bottom: 18px;
 }
 
-.admin-attendance-page .attendance-export-modal-header h2 {
-  margin: 0 0 7px;
+.admin-attendance-page .attendance-schedule-header h3 {
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   color: #011451;
-  font-size: 19px;
+  font-size: 15px;
   font-weight: 800;
 }
 
-.admin-attendance-page .attendance-export-modal-header p {
+.admin-attendance-page .attendance-schedule-header h3 svg {
+  color: #e6a20d;
+}
+
+.admin-attendance-page .attendance-schedule-header p {
   margin: 0;
-  color: #64748b;
-  font-size: 12px;
+  color: #8490a1;
+  font-size: 11px;
+  line-height: 1.6;
 }
 
-.admin-attendance-page .attendance-export-close {
-  border: none;
-  background: #f1f5f9;
-  color: #011451;
+.admin-attendance-page .attendance-schedule-status {
+  min-width: 55px;
+  min-height: 29px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.admin-attendance-page .attendance-schedule-status.off {
+  color: #dc2626;
+  background: #fff0f0;
+}
+
+.admin-attendance-page .attendance-schedule-status.class {
+  color: #15803d;
+  background: #eaf8f0;
+}
+
+.admin-attendance-page .attendance-schedule-status.select-batch {
+  color: #a16207;
+  background: #fff7e6;
+}
+
+.admin-attendance-page .attendance-schedule-notice {
+  width: 100%;
+  padding: 12px 14px;
   border-radius: 8px;
-  padding: 7px;
-  cursor: pointer;
+  background: #fff9e9;
+  color: #98651b;
+  font-size: 11px;
+  line-height: 1.6;
 }
 
-.admin-attendance-page .attendance-export-fields {
+.admin-attendance-page .attendance-schedule-controls {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 17px;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  align-items: end;
+  gap: 14px;
 }
 
-.admin-attendance-page .attendance-export-field {
+.admin-attendance-page .attendance-selected-batch {
+  min-height: 43px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.admin-attendance-page .attendance-export-field.full {
-  grid-column: 1 / -1;
-}
-
-.admin-attendance-page .attendance-export-field label {
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
   color: #011451;
   font-size: 12px;
   font-weight: 700;
 }
 
-.admin-attendance-page .attendance-export-field input,
-.admin-attendance-page .attendance-export-field select {
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  background: #fff;
-  color: #011451;
-  font-family: inherit;
-  font-size: 12px;
-  outline: none;
+.admin-attendance-page .attendance-selected-batch span {
+  color: #8490a1;
+  font-size: 10px;
+  font-weight: 500;
 }
 
-.admin-attendance-page .attendance-export-field input:focus,
-.admin-attendance-page .attendance-export-field select:focus {
-  border-color: #f6af1d;
-  box-shadow: 0 0 0 3px rgba(246, 175, 29, 0.12);
-}
-
-.admin-attendance-page .attendance-export-info {
+.admin-attendance-page .attendance-schedule-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-top: 20px;
-  padding: 12px;
-  background: #fff8e8;
-  color: #805400;
+  margin-top: 17px;
+}
+
+.admin-attendance-page .attendance-override-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.admin-attendance-page .attendance-override-info svg {
+  flex-shrink: 0;
+  color: #64748b;
+}
+
+/* ================= ATTENDANCE TABLE ================= */
+
+.admin-attendance-page .attendance-table-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #e8edf3;
+  border-radius: 14px;
+  overflow: visible;
+  box-shadow: 0 3px 13px rgba(1, 20, 81, 0.025);
+}
+
+.admin-attendance-page .attendance-table-header {
+  min-height: 75px;
+  padding: 17px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.admin-attendance-page .attendance-table-header h3 {
+  margin: 0 0 5px;
+  color: #011451;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.admin-attendance-page .attendance-table-header p {
+  margin: 0;
+  color: #8490a1;
+  font-size: 11px;
+}
+
+.admin-attendance-page .attendance-off-notice {
+  margin: 13px 18px;
+  padding: 13px 15px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border: 1px solid #f5dada;
   border-radius: 9px;
+  background: #fff7f7;
+  color: #dc2626;
+}
+
+.admin-attendance-page .attendance-off-notice svg {
+  flex-shrink: 0;
+}
+
+.admin-attendance-page .attendance-off-notice strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.admin-attendance-page .attendance-off-notice p {
+  margin: 0;
+  color: #8b8b8b;
   font-size: 11px;
   line-height: 1.5;
 }
 
-.admin-attendance-page .attendance-export-info svg {
-  flex-shrink: 0;
+/* ================= TABLE ================= */
+
+.admin-attendance-page .attendance-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
 }
 
-.admin-attendance-page .attendance-export-modal-actions {
+.admin-attendance-page .attendance-table {
+  width: 100%;
+  min-width: 750px;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.admin-attendance-page .attendance-table th {
+  padding: 14px 16px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-attendance-page .attendance-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid #edf0f5;
+  color: #475569;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+.admin-attendance-page .attendance-table tbody tr:hover {
+  background: #fafcff;
+}
+
+.admin-attendance-page .attendance-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-attendance-page .attendance-student-cell {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 10px;
-  margin-top: 25px;
+  min-width: 0;
 }
 
-.admin-attendance-page .attendance-export-modal-actions button {
-  min-height: 42px;
-  padding: 0 17px;
-  border-radius: 8px;
-  font-family: inherit;
+.admin-attendance-page .attendance-student-cell > span {
+  color: #011451;
   font-size: 12px;
   font-weight: 700;
-  cursor: pointer;
 }
 
-.admin-attendance-page .attendance-export-cancel {
-  border: 1px solid #e2e8f0;
-  background: #fff;
-  color: #64748b;
+.admin-attendance-page .attendance-student-cell > div {
+  min-width: 0;
 }
 
-.admin-attendance-page .attendance-export-download {
+.admin-attendance-page .attendance-student-cell strong {
+  display: block;
+  color: #011451;
+  font-size: 12px;
+}
+
+.admin-attendance-page .attendance-student-cell small {
+  display: block;
+  margin-top: 3px;
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+/* ================= STATUS BADGES ================= */
+
+.admin-attendance-page .attendance-status-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border: none;
-  background: #f6af1d;
+  min-width: 70px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.admin-attendance-page .attendance-status-badge.present {
+  background: #eaf8f0;
+  color: #15803d;
+}
+
+.admin-attendance-page .attendance-status-badge.absent {
+  background: #fff0f0;
+  color: #dc2626;
+}
+
+.admin-attendance-page .attendance-status-badge.leave {
+  background: #fff7e6;
+  color: #b45309;
+}
+
+.admin-attendance-page .attendance-status-badge.pending {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.admin-attendance-page .attendance-status-action {
+  width: 145px;
+  min-width: 0;
+}
+
+.admin-attendance-page .attendance-record-dropdown {
+  z-index: 10;
+}
+
+.admin-attendance-page .attendance-table-footer {
+  padding: 13px 18px;
+  border-top: 1px solid #edf0f5;
+  color: #8490a1;
+  font-size: 11px;
+}
+
+/* ================= LOADING / EMPTY / ERROR ================= */
+
+.admin-attendance-page .attendance-loading {
+  min-height: 130px;
+  padding: 30px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.admin-attendance-page .attendance-empty-state {
+  min-height: 180px;
+  padding: 30px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #94a3b8;
+}
+
+.admin-attendance-page .attendance-empty-state > svg {
+  color: #aab5c5;
+}
+
+.admin-attendance-page .attendance-empty-state h3 {
+  margin: 12px 0 6px;
   color: #011451;
+  font-size: 15px;
 }
 
-.admin-attendance-page .attendance-export-modal-actions button:disabled,
-.admin-attendance-page .attendance-export-close:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.admin-attendance-page .attendance-empty-state p {
+  margin: 0;
+  color: #8490a1;
+  font-size: 11px;
+  line-height: 1.6;
 }
 
-@media (max-width: 480px) {
-  .admin-attendance-page .attendance-export-modal {
-    padding: 19px;
+.admin-attendance-page .attendance-error-message {
+  margin: 13px 18px;
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff1f1;
+  color: #b91c1c;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* ================= MODALS ================= */
+
+.admin-attendance-page .attendance-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(1, 15, 53, 0.62);
+  backdrop-filter: blur(4px);
+  overflow-y: auto;
+}
+
+.admin-attendance-page .attendance-modal {
+  width: 100%;
+  max-width: 850px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.2);
+  overflow: visible;
+}
+
+.admin-attendance-page .attendance-export-modal {
+  max-width: 500px;
+}
+
+.admin-attendance-page .attendance-modal-header {
+  position: relative;
+  padding: 20px 23px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.admin-attendance-page .attendance-modal-header h3 {
+  margin: 0 0 6px;
+  color: #011451;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.admin-attendance-page .attendance-modal-header p {
+  margin: 0;
+  color: #8490a1;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.admin-attendance-page .attendance-modal-close {
+  width: 35px;
+  height: 35px;
+  min-width: 35px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #475569;
+}
+
+.admin-attendance-page .attendance-modal-close:hover {
+  background: #f1f5f9;
+}
+
+.admin-attendance-page .attendance-modal-body {
+  padding: 18px 23px;
+  min-height: 80px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.admin-attendance-page .attendance-modal-body > .attendance-filter-group {
+  margin-bottom: 15px;
+}
+
+.admin-attendance-page .attendance-bulk-student {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  min-height: 65px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.admin-attendance-page .attendance-bulk-student:last-child {
+  border-bottom: none;
+}
+
+.admin-attendance-page .attendance-bulk-dropdown {
+  width: 145px;
+  flex-shrink: 0;
+  z-index: 2;
+}
+
+.admin-attendance-page .attendance-modal-footer {
+  padding: 15px 23px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 1px solid #edf0f5;
+}
+
+/* ================= CUSTOM DROPDOWN LAYERS ================= */
+
+.admin-attendance-page .attendance-filter-card .attendance-custom-dropdown,
+.admin-attendance-page .attendance-filter-card .attendance-common-dropdown {
+  z-index: 60;
+}
+
+.admin-attendance-page .attendance-schedule-card .attendance-custom-dropdown {
+  z-index: 50;
+}
+
+.admin-attendance-page .attendance-modal .attendance-custom-dropdown,
+.admin-attendance-page .attendance-modal .attendance-common-dropdown {
+  z-index: 100;
+}
+
+.admin-attendance-page .attendance-bulk-student:has(.attendance-dropdown-menu) {
+  z-index: 100;
+}
+
+/* ================= RESPONSIVE TABLET ================= */
+
+@media (max-width: 1200px) {
+  .admin-attendance-page .attendance-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .admin-attendance-page .attendance-export-fields {
+  .admin-attendance-page .attendance-filter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-attendance-page .attendance-schedule-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 850px) {
+  .admin-attendance-page .attendance-table {
+    min-width: 720px;
+  }
+
+  .admin-attendance-page .attendance-stat-card {
+    padding: 13px;
+  }
+}
+
+/* ================= RESPONSIVE MOBILE ================= */
+
+@media (max-width: 600px) {
+  .admin-attendance-page .attendance-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-attendance-page .attendance-header-actions {
+    width: 100%;
+  }
+
+  .admin-attendance-page .attendance-export-btn {
+    width: 100%;
+  }
+
+  .admin-attendance-page .attendance-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-attendance-page .attendance-stat-card {
+    min-height: 82px;
+    padding: 11px;
+    gap: 9px;
+  }
+
+  .admin-attendance-page .attendance-stat-icon {
+    width: 35px;
+    height: 35px;
+    min-width: 35px;
+  }
+
+  .admin-attendance-page .attendance-stat-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .admin-attendance-page .attendance-stat-card span {
+    font-size: 9px;
+  }
+
+  .admin-attendance-page .attendance-stat-card h2 {
+    font-size: 19px;
+  }
+
+  .admin-attendance-page .attendance-filter-card,
+  .admin-attendance-page .attendance-schedule-card {
+    padding: 14px;
+  }
+
+  .admin-attendance-page .attendance-filter-row,
+  .admin-attendance-page .attendance-schedule-controls {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .admin-attendance-page .attendance-schedule-header {
+    flex-direction: column;
+  }
+
+  .admin-attendance-page .attendance-schedule-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-attendance-page .attendance-schedule-actions button {
+    width: 100%;
+  }
+
+  .admin-attendance-page .attendance-table-header {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 15px;
+  }
+
+  .admin-attendance-page .attendance-mark-btn {
+    width: 100%;
+  }
+
+  .admin-attendance-page .attendance-table {
+    min-width: 680px;
+  }
+
+  .admin-attendance-page .attendance-modal-overlay {
+    padding: 10px;
+  }
+
+  .admin-attendance-page .attendance-modal {
+    max-height: 94vh;
+    border-radius: 13px;
+  }
+
+  .admin-attendance-page .attendance-modal-header,
+  .admin-attendance-page .attendance-modal-body {
+    padding: 15px;
+  }
+
+  .admin-attendance-page .attendance-modal-footer {
+    padding: 13px 15px;
+  }
+}
+
+/* ================= SMALL MOBILE ================= */
+
+@media (max-width: 380px) {
+  .admin-attendance-page .attendance-stats-grid {
     grid-template-columns: 1fr;
   }
 
-  .admin-attendance-page .attendance-export-field.full {
-    grid-column: auto;
+  .admin-attendance-page .attendance-stat-card {
+    min-height: 72px;
   }
 
-  .admin-attendance-page .attendance-export-modal-actions {
+  .admin-attendance-page .attendance-bulk-student {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-attendance-page .attendance-bulk-dropdown {
+    width: 100%;
+  }
+
+  .admin-attendance-page .attendance-modal-footer {
     flex-direction: column-reverse;
   }
 
-  .admin-attendance-page .attendance-export-modal-actions button {
+  .admin-attendance-page .attendance-modal-footer button {
     width: 100%;
   }
+}
+
+/* ================= ACCESSIBILITY ================= */
+
+.admin-attendance-page button:focus-visible,
+.admin-attendance-page input:focus-visible {
+  outline: 2px solid rgba(246, 175, 29, 0.7);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-attendance-page *,
+  .admin-attendance-page *::before,
+  .admin-attendance-page *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================
+   FIX ATTENDANCE PRESENT / ABSENT / LEAVE
+========================================== */
+
+/* Table dropdown wrapper */
+.admin-attendance-page .attendance-status-action {
+  position: relative;
+  width: 145px;
+  overflow: visible;
+  z-index: 2;
+}
+
+/* Dropdown button */
+.admin-attendance-page .attendance-status-menu-btn {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-attendance-page .attendance-status-menu-btn:hover {
+  border-color: #011451;
+  color: #011451;
+}
+
+/* Open row must appear above other rows */
+.admin-attendance-page .attendance-table tbody tr:has(
+  .attendance-status-menu
+) {
+  position: relative;
+  z-index: 100;
+}
+
+/* Actual attendance menu */
+.admin-attendance-page .attendance-status-action
+.attendance-status-menu {
+  position: absolute !important;
+  top: calc(100% + 6px) !important;
+  bottom: auto !important;
+  left: 0 !important;
+  right: auto !important;
+
+  width: 145px !important;
+  min-width: 145px;
+  padding: 6px !important;
+
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 12px 30px rgba(1, 20, 81, 0.18);
+
+  z-index: 99999 !important;
+}
+
+/* Present, Absent, Leave options */
+.admin-attendance-page .attendance-status-action
+.attendance-status-menu button {
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 10px;
+
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+
+  border: none;
+  border-radius: 7px;
+  background: #ffffff;
+
+  color: #334155;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  text-transform: capitalize;
+
+  cursor: pointer;
+}
+
+.admin-attendance-page .attendance-status-action
+.attendance-status-menu button:hover {
+  background: #f1f5f9;
+  color: #011451;
+}
+
+/* Option icons */
+.admin-attendance-page .attendance-status-action
+.attendance-status-menu button:nth-child(1) {
+  color: #15803d;
+}
+
+.admin-attendance-page .attendance-status-action
+.attendance-status-menu button:nth-child(2) {
+  color: #dc2626;
+}
+
+.admin-attendance-page .attendance-status-action
+.attendance-status-menu button:nth-child(3) {
+  color: #b45309;
+}
+
+/* Desktop: prevent vertical clipping */
+@media (min-width: 851px) {
+  .admin-attendance-page .attendance-table-wrapper {
+    overflow: visible !important;
+  }
+
+  .admin-attendance-page .attendance-table-card {
+    overflow: visible !important;
+  }
+}
+
+/* Mobile */
+@media (max-width: 850px) {
+  .admin-attendance-page .attendance-status-action {
+    width: 135px;
+  }
+
+  .admin-attendance-page .attendance-status-action
+  .attendance-status-menu {
+    width: 135px !important;
+    min-width: 135px;
+  }
+}
+
+/* CLICKABLE ATTENDANCE STAT CARDS */
+
+.admin-attendance-page button.attendance-stat-card {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  font-family: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s ease,
+              box-shadow 0.2s ease,
+              border-color 0.2s ease;
+}
+
+.admin-attendance-page button.attendance-stat-card:hover {
+  transform: translateY(-3px);
+  border-color: #F6AF1D;
+  box-shadow: 0 8px 22px rgba(1, 20, 81, 0.09);
+}
+
+.admin-attendance-page button.attendance-stat-card.active {
+  border: 1px solid #F6AF1D;
+  background: #fffcf4;
+  box-shadow: 0 0 0 2px rgba(246, 175, 29, 0.12);
+}
+
+.admin-attendance-page button.attendance-stat-card:focus-visible {
+  outline: 3px solid rgba(246, 175, 29, 0.4);
+  outline-offset: 3px;
+}
+
+#attendance-table-section {
+  scroll-margin-top: 100px;
 }

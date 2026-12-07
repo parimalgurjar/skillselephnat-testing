@@ -10,6 +10,9 @@ const TaskReportSettings = require("../models/TaskReportSettings");
 const StudentTaskProgress = require("../models/StudentTaskProgress");
 const Announcement = require("../models/Announcement");
 const StudentFee = require("../models/StudentFee");
+const {
+  calculateAttendance,
+} = require("../utils/attendanceCalculator");
 /* =====================================================
    CREATE TEACHER
 ===================================================== */
@@ -216,7 +219,9 @@ const getTeacherStudentOverview = async (teacherId) => {
       { attendanceTeachers: teacherId },
     ],
   })
-    .select("_id name code batchTiming startTime endTime status")
+  .select(
+  "_id name code batchTiming startTime endTime status classDays scheduleOverrides"
+)
     .sort({ startTime: 1 })
     .lean();
 
@@ -238,13 +243,21 @@ const getTeacherStudentOverview = async (teacherId) => {
   const studentIds = students.map((student) => student._id);
 
   const [attendanceRecords, tasks] = await Promise.all([
-    studentIds.length
-      ? Attendance.find({
-          studentId: { $in: studentIds },
-        })
-          .select("studentId status")
-          .lean()
-      : [],
+ studentIds.length && batchIds.length
+  ? Attendance.find({
+      studentId: { $in: studentIds },
+      batchId: { $in: batchIds },
+    })
+      .select(
+        "studentId batchId status date markedAt updatedAt createdAt"
+      )
+      .sort({
+        markedAt: -1,
+        updatedAt: -1,
+        createdAt: -1,
+      })
+      .lean()
+  : [],
 
     batchIds.length
       ? Task.find({
@@ -257,29 +270,32 @@ const getTeacherStudentOverview = async (teacherId) => {
 
   /* ATTENDANCE CALCULATION */
 
-  const attendanceMap = new Map();
+const attendanceMap = new Map();
 
-  attendanceRecords.forEach((record) => {
-    const id = String(record.studentId);
+students.forEach((student) => {
+  const studentId = String(student._id);
 
-    if (!attendanceMap.has(id)) {
-      attendanceMap.set(id, {
-        present: 0,
-        absent: 0,
-        leave: 0,
-      });
-    }
+  const studentRecords = attendanceRecords.filter(
+    (record) =>
+      String(record.studentId?._id || record.studentId) ===
+      studentId
+  );
 
-    const item = attendanceMap.get(id);
+  const attendanceStats = calculateAttendance(
+    studentRecords,
+    batches
+  );
 
-    if (record.status === "PRESENT") {
-      item.present += 1;
-    } else if (record.status === "ABSENT") {
-      item.absent += 1;
-    } else if (record.status === "LEAVE") {
-      item.leave += 1;
-    }
+  attendanceMap.set(studentId, {
+    present: attendanceStats.present,
+    absent: attendanceStats.absent,
+    leave: attendanceStats.leave,
+    total: attendanceStats.total,
+    percentage: attendanceStats.total > 0
+      ? attendanceStats.percentage
+      : null,
   });
+});
 
   /* PERFORMANCE CALCULATION */
 
@@ -342,20 +358,21 @@ const getTeacherStudentOverview = async (teacherId) => {
       ? batchMap.get(batchId) || null
       : null;
 
-    const totalAttendance = attendance
-      ? attendance.present + attendance.absent + attendance.leave
-      : 0;
+  const totalAttendance = attendance?.total || 0;
 
     return {
       ...student,
 
-      attendance:
-        totalAttendance > 0
-          ? Math.round(
-              (attendance.present / totalAttendance) * 100
-            )
-          : null,
-
+     attendance:
+  totalAttendance > 0
+    ? attendance.percentage
+    : null,
+attendanceStats: {
+  present: attendance?.present || 0,
+  absent: attendance?.absent || 0,
+  leave: attendance?.leave || 0,
+  total: attendance?.total || 0,
+},
       performance:
         performance?.count > 0
           ? Math.round(
@@ -389,21 +406,36 @@ const getTeacherStudentOverview = async (teacherId) => {
       student.status === "ACTIVE"
   ).length;
 
-  const attendanceValues = formattedStudents
-    .filter((student) => student.attendance !== null)
-    .map((student) => student.attendance);
+const totalPresent = formattedStudents.reduce(
+  (sum, student) =>
+    sum + (student.attendanceStats?.present || 0),
+  0
+);
 
-  const performanceValues = formattedStudents
-    .filter((student) => student.performance !== null)
-    .map((student) => student.performance);
+const totalEligibleAttendance = formattedStudents.reduce(
+  (sum, student) =>
+    sum + (student.attendanceStats?.total || 0),
+  0
+);
 
-  const average = (values) =>
-    values.length
-      ? Math.round(
-          values.reduce((sum, value) => sum + value, 0) /
-            values.length
-        )
-      : 0;
+const avgAttendance =
+  totalEligibleAttendance > 0
+    ? Math.round(
+        (totalPresent / totalEligibleAttendance) * 100
+      )
+    : 0;
+
+const performanceValues = formattedStudents
+  .filter((student) => student.performance !== null)
+  .map((student) => student.performance);
+
+const average = (values) =>
+  values.length
+    ? Math.round(
+        values.reduce((sum, value) => sum + value, 0) /
+          values.length
+      )
+    : 0;
 
   return {
     batches,
@@ -413,8 +445,9 @@ const getTeacherStudentOverview = async (teacherId) => {
       totalStudents: formattedStudents.length,
       activeStudents,
       totalBatches: batches.length,
-      avgAttendance: average(attendanceValues),
+      avgAttendance,
       performance: average(performanceValues),
+      
     },
   };
 };

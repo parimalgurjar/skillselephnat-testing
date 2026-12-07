@@ -32,6 +32,10 @@ const Attendance = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [attendanceFilter, setAttendanceFilter] = useState("ALL");
+  const [selectedAttendanceCard, setSelectedAttendanceCard] =
+    useState("Overall Attendance");
+
   /* FETCH ATTENDANCE */
   const fetchAttendance = useCallback(async () => {
     try {
@@ -40,7 +44,6 @@ const Attendance = () => {
 
       const response = await getMyAttendance();
 
-      // Supports response.data OR direct response object.
       const data = response?.data || response;
 
       if (!data?.success) {
@@ -141,9 +144,7 @@ const Attendance = () => {
 
   /* NORMALIZED VALUES */
   const presentClasses = Number(stats.presentClasses) || 0;
-
   const absentClasses = Number(stats.absentClasses) || 0;
-
   const leaveClasses = Number(stats.leaveClasses) || 0;
 
   // Leave counts as a missed class for attendance percentage.
@@ -162,20 +163,20 @@ const Attendance = () => {
     totalClasses > 0 &&
     attendancePercentage >= requiredAttendance;
 
-  
- /* BATCH INFORMATION */
-const batchName = batch
-  ? getBatchLabel(batch)
-  : student?.batch
-    ? getBatchLabel(student.batch)
-    : "Not Assigned";
+  /* BATCH INFORMATION */
+  const batchName = batch
+    ? getBatchLabel(batch)
+    : student?.batch
+      ? getBatchLabel(student.batch)
+      : "Not Assigned";
 
-const batchCode = batch?.code || student?.batch?.code || "";
+  const batchCode = batch?.code || student?.batch?.code || "";
 
   /* ATTENDANCE STATS */
   const attendanceStats = [
     {
       title: "Overall Attendance",
+      filter: "ALL",
       value: `${attendancePercentage}%`,
       subtitle:
         totalClasses === 0
@@ -189,17 +190,17 @@ const batchCode = batch?.code || student?.batch?.code || "";
           ? "success"
           : "warning",
     },
-
     {
       title: "Classes Attended",
+      filter: "PRESENT",
       value: presentClasses,
       subtitle: `Out of ${totalClasses} Classes`,
       icon: CheckCircle2,
       status: "success",
     },
-
     {
       title: "Classes Absent",
+      filter: "ABSENT",
       value: absentClasses,
       subtitle:
         totalClasses === 0
@@ -208,9 +209,9 @@ const batchCode = batch?.code || student?.batch?.code || "";
       icon: XCircle,
       status: "danger",
     },
-
     {
       title: "Classes on Leave",
+      filter: "LEAVE",
       value: leaveClasses,
       subtitle:
         leaveClasses === 0
@@ -219,15 +220,45 @@ const batchCode = batch?.code || student?.batch?.code || "";
       icon: Clock,
       status: "leave",
     },
-
     {
       title: "Required Attendance",
+      filter: "ALL",
       value: `${requiredAttendance}%`,
       subtitle: "Minimum Required",
       icon: CalendarDays,
       status: "primary",
     },
   ];
+
+  /* FILTERED ATTENDANCE HISTORY */
+  const filteredAttendanceData =
+    attendanceFilter === "ALL"
+      ? attendanceData
+      : attendanceData.filter(
+          (record) =>
+            String(record.status || "").toUpperCase() ===
+            attendanceFilter
+        );
+
+  /* SCROLL TO HISTORY */
+  const scrollToAttendanceHistory = () => {
+    document
+      .getElementById("attendance-history")
+      ?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+  };
+
+  /* HANDLE CARD CLICK */
+  const handleAttendanceCardClick = (stat) => {
+    setAttendanceFilter(stat.filter);
+    setSelectedAttendanceCard(stat.title);
+
+    setTimeout(() => {
+      scrollToAttendanceHistory();
+    }, 50);
+  };
 
   /* LOADING */
   if (loading) {
@@ -351,15 +382,27 @@ const batchCode = batch?.code || student?.batch?.code || "";
         </div>
       </div>
 
-      {/* ATTENDANCE STATS */}
+      {/* ATTENDANCE STATS - CLICKABLE CARDS */}
       <div className="attendance-stats-grid">
         {attendanceStats.map((stat) => {
           const Icon = stat.icon;
 
           return (
-            <div
-              className="attendance-stat-card"
+            <button
+              type="button"
+              className={`attendance-stat-card ${
+                selectedAttendanceCard === stat.title
+                  ? "active"
+                  : ""
+              }`}
               key={stat.title}
+              onClick={() =>
+                handleAttendanceCardClick(stat)
+              }
+              aria-label={`Show ${stat.title} records`}
+              aria-pressed={
+                selectedAttendanceCard === stat.title
+              }
             >
               <div className="attendance-stat-top">
                 <span>{stat.title}</span>
@@ -374,7 +417,7 @@ const batchCode = batch?.code || student?.batch?.code || "";
               <h2>{stat.value}</h2>
 
               <p>{stat.subtitle}</p>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -386,8 +429,8 @@ const batchCode = batch?.code || student?.batch?.code || "";
             <h3>Attendance Progress</h3>
 
             <p>
-              Your attendance is calculated using all conducted classes,
-              including absent and approved leave days.
+              Your attendance is calculated using all conducted
+              classes, including absent and approved leave days.
             </p>
           </div>
 
@@ -427,8 +470,101 @@ const batchCode = batch?.code || student?.batch?.code || "";
         </div>
       </div>
 
+      {/* CLASS SCHEDULE */}
+      {batch && (
+        <div className="student-schedule-card">
+          <div className="student-schedule-heading">
+            <div>
+              <h3>My Class Schedule</h3>
+              <p>Regular weekly schedule for your batch</p>
+            </div>
+
+            <CalendarDays size={22} />
+          </div>
+
+          <div className="student-schedule-days">
+            {[
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY",
+            ].map((day) => {
+              const isWeekend =
+                day === "SATURDAY" || day === "SUNDAY";
+
+              const isClassDay =
+                !isWeekend &&
+                (batch.classDays || []).some(
+                  (item) =>
+                    String(item).toUpperCase() === day
+                );
+
+              return (
+                <div
+                  key={day}
+                  className={`student-schedule-day ${
+                    isClassDay ? "class-day" : "off-day"
+                  }`}
+                >
+                  <strong>
+                    {day.charAt(0) +
+                      day.slice(1).toLowerCase()}
+                  </strong>
+
+                  <span>
+                    {isClassDay ? "CLASS" : "OFF"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {(batch.scheduleOverrides || []).length > 0 && (
+            <div className="student-schedule-overrides">
+              <h4>Special Schedule Changes</h4>
+
+              {[...(batch.scheduleOverrides || [])]
+                .sort((a, b) =>
+                  String(b.date).localeCompare(String(a.date))
+                )
+                .map((item, index) => (
+                  <div
+                    className="student-schedule-override"
+                    key={`${item.date}-${index}`}
+                  >
+                    <div>
+                      <strong>{formatDate(item.date)}</strong>
+                      {item.reason && <p>{item.reason}</p>}
+                    </div>
+
+                    <span
+                      className={
+                        item.status === "CLASS"
+                          ? "override-class"
+                          : "override-off"
+                      }
+                    >
+                      {item.status}
+                    </span>
+                  </div>
+                ))}
+            </div>
+          )}
+
+          <p className="student-schedule-note">
+            OFF days are not included in your attendance percentage.
+          </p>
+        </div>
+      )}
+
       {/* ATTENDANCE HISTORY */}
-      <div className="attendance-history-card">
+      <div
+        className="attendance-history-card"
+        id="attendance-history"
+      >
         <div className="attendance-history-header">
           <div className="attendance-history-title">
             <div className="history-title-icon">
@@ -449,25 +585,44 @@ const batchCode = batch?.code || student?.batch?.code || "";
           <div className="attendance-history-meta">
             {batchName !== "Not Assigned" && (
               <div className="batch-info-text">
-  <span className="batch-info-label">
-    BATCH
-  </span>
+                <span className="batch-info-label">
+                  BATCH
+                </span>
 
-  <strong>
-    {batchName}
-    {batchCode ? ` • ${batchCode}` : ""}
-  </strong>
-</div>
+                <strong>
+                  {batchName}
+                  {batchCode ? ` • ${batchCode}` : ""}
+                </strong>
+              </div>
             )}
 
             <span className="attendance-record-count">
-              {attendanceData.length}{" "}
-              {attendanceData.length === 1
+              {filteredAttendanceData.length}{" "}
+              {filteredAttendanceData.length === 1
                 ? "Record"
                 : "Records"}
             </span>
           </div>
         </div>
+
+        {/* ACTIVE FILTER LABEL */}
+        {attendanceFilter !== "ALL" && (
+          <div className="attendance-active-filter">
+            <span>
+              Showing: {attendanceFilter}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAttendanceFilter("ALL");
+                setSelectedAttendanceCard("Overall Attendance");
+              }}
+            >
+              Clear Filter
+            </button>
+          </div>
+        )}
 
         <div className="attendance-table-wrapper">
           <table className="attendance-table">
@@ -480,7 +635,7 @@ const batchCode = batch?.code || student?.batch?.code || "";
             </thead>
 
             <tbody>
-              {attendanceData.length === 0 ? (
+              {filteredAttendanceData.length === 0 ? (
                 <tr>
                   <td colSpan="3">
                     <div className="attendance-empty-state">
@@ -488,20 +643,22 @@ const batchCode = batch?.code || student?.batch?.code || "";
 
                       <div>
                         <h4>
-                          No attendance records found
+                          {attendanceData.length === 0
+                            ? "No attendance records found"
+                            : `No ${attendanceFilter.toLowerCase()} records found`}
                         </h4>
 
                         <p>
-                          Your attendance history will
-                          appear here once attendance is
-                          marked.
+                          {attendanceData.length === 0
+                            ? "Your attendance history will appear here once attendance is marked."
+                            : "Try selecting another attendance card to view its records."}
                         </p>
                       </div>
                     </div>
                   </td>
                 </tr>
               ) : (
-                attendanceData.map((record) => {
+                filteredAttendanceData.map((record) => {
                   const status = String(
                     record.status || ""
                   ).toUpperCase();

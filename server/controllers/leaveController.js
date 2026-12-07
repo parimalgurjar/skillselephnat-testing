@@ -1,3 +1,4 @@
+
 const LeaveRequest = require("../models/LeaveRequest");
 const User = require("../models/User");
 const Batch = require("../models/Batch");
@@ -6,20 +7,24 @@ const Notification = require("../models/Notification");
 const uploadToCloudinary = require("../utils/uploadToCloudinary");
 const mongoose = require("mongoose");
 
+const {
+  getAttendanceDayType,
+  getDateKey,
+} = require("../utils/attendanceSchedule");
+
+/* =====================================================
+   DATE HELPERS
+===================================================== */
+
+
 /* =====================================================
    DATE HELPERS
 ===================================================== */
 
 const formatDateOnly = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  return getDateKey(date);
 };
 
-// Parse YYYY-MM-DD as a local calendar date.
-// Avoids UTC conversion issues from new Date("YYYY-MM-DD").
 const parseDateOnly = (value) => {
   if (
     typeof value !== "string" ||
@@ -28,15 +33,18 @@ const parseDateOnly = (value) => {
     return null;
   }
 
-  const [year, month, day] = value.split("-").map(Number);
+  const [year, month, day] = value
+    .split("-")
+    .map(Number);
 
-  const date = new Date(year, month - 1, day);
-  date.setHours(0, 0, 0, 0);
+  const date = new Date(
+    Date.UTC(year, month - 1, day)
+  );
 
   if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
   ) {
     return null;
   }
@@ -65,23 +73,6 @@ const getIndiaToday = () => {
   );
 };
 
-const getDateKey = (date) => {
-  return formatDateOnly(new Date(date));
-};
-
-const getDayName = (date) => {
-  const days = [
-    "SUNDAY",
-    "MONDAY",
-    "TUESDAY",
-    "WEDNESDAY",
-    "THURSDAY",
-    "FRIDAY",
-    "SATURDAY",
-  ];
-
-  return days[date.getDay()];
-};
 
 /* =====================================================
    NOTIFY ADMINS
@@ -276,18 +267,18 @@ exports.createLeaveRequest = async (req, res) => {
     };
 
     if (req.file) {
-    const isImage = req.file.mimetype.startsWith("image/");
-const isPdf = req.file.mimetype === "application/pdf";
+      const isImage = req.file.mimetype.startsWith("image/");
+      const isPdf = req.file.mimetype === "application/pdf";
 
-const uploaded = await uploadToCloudinary(
-  req.file.buffer,
-  {
-    folder: "skillselephant/leaves",
-    resource_type:
-      isImage || isPdf ? "image" : "raw",
-    public_id: `leave-${student._id}-${Date.now()}`,
-  }
-);
+      const uploaded = await uploadToCloudinary(
+        req.file.buffer,
+        {
+          folder: "skillselephant/leaves",
+          resource_type:
+            isImage || isPdf ? "image" : "raw",
+          public_id: `leave-${student._id}-${Date.now()}`,
+        }
+      );
 
       attachment = {
         url: uploaded.secure_url || uploaded.url || "",
@@ -495,8 +486,10 @@ exports.cancelMyLeaveRequest = async (req, res) => {
 
    APPROVED:
    - Only ACTIVE batch.
-   - Only configured class days.
-   - Saturday and Sunday are excluded.
+   - Uses shared batch schedule utility.
+   - Explicit CLASS override includes weekends.
+   - Explicit OFF override excludes that date.
+   - Normal Saturday and Sunday remain OFF.
    - Never overwrite PRESENT.
    - Preserve existing markedBy and markedAt.
    - Preserve historical attendance.
@@ -584,7 +577,7 @@ exports.reviewLeaveRequest = async (req, res) => {
 
       // Completed/inactive batches cannot receive new leave attendance.
       const batch = await Batch.findById(leave.batchId)
-        .select("classDays batchTiming status")
+        .select("classDays scheduleOverrides batchTiming status")
         .session(session)
         .lean();
 
@@ -607,58 +600,23 @@ exports.reviewLeaveRequest = async (req, res) => {
         });
       }
 
-      // Validate configured class days.
-      const validDays = [
-        "MONDAY",
-        "TUESDAY",
-        "WEDNESDAY",
-        "THURSDAY",
-        "FRIDAY",
-        "SATURDAY",
-        "SUNDAY",
-      ];
-
-      const classDays = Array.isArray(batch.classDays)
-        ? [
-            ...new Set(
-              batch.classDays
-                .map((day) => String(day).trim().toUpperCase())
-                .filter((day) => validDays.includes(day))
-            ),
-          ]
-        : [];
-
-      // Always exclude weekends, even if configured in batch.
-      const workingClassDays = classDays.filter(
-        (day) => day !== "SATURDAY" && day !== "SUNDAY"
-      );
-
-      if (workingClassDays.length === 0) {
-        await session.abortTransaction();
-
-        return res.status(409).json({
-          success: false,
-          message:
-            "This batch has no weekday class days configured. Update batch class days before approving leave.",
-        });
-      }
-
+      // IMPORTANT:
+      // Use the shared schedule helper for every date.
+      // Explicit CLASS/OFF overrides take priority over weekly schedule.
+      // A weekend is CLASS only when explicitly overridden as CLASS.
       const scheduledDates = [];
+const cursor = new Date(leave.startDate);
+cursor.setUTCHours(0, 0, 0, 0);
 
-      const cursor = new Date(leave.startDate);
-      cursor.setHours(0, 0, 0, 0);
-
-      const lastDate = new Date(leave.endDate);
-      lastDate.setHours(0, 0, 0, 0);
+const lastDate = new Date(leave.endDate);
+lastDate.setUTCHours(0, 0, 0, 0);
 
       while (cursor <= lastDate) {
-        const dayName = getDayName(cursor);
-
-        if (workingClassDays.includes(dayName)) {
+        if (getAttendanceDayType(batch, cursor) === "CLASS") {
           scheduledDates.push(new Date(cursor));
         }
 
-        cursor.setDate(cursor.getDate() + 1);
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
       }
 
       if (scheduledDates.length === 0) {
@@ -667,7 +625,7 @@ exports.reviewLeaveRequest = async (req, res) => {
         return res.status(409).json({
           success: false,
           message:
-            "No weekday class dates found in the selected leave period.",
+            "No class dates found in the selected leave period. Weekends and OFF dates are excluded unless the date is explicitly marked as CLASS for this batch.",
         });
       }
 
@@ -678,7 +636,7 @@ exports.reviewLeaveRequest = async (req, res) => {
         scheduledDates[scheduledDates.length - 1]
       );
 
-      rangeEnd.setDate(rangeEnd.getDate() + 1);
+      rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 1);
 
       const existingRecords = await Attendance.find({
         studentId: leave.studentId,
@@ -816,7 +774,7 @@ exports.reviewLeaveRequest = async (req, res) => {
       success: true,
       message:
         status === "APPROVED"
-          ? "Leave approved and applicable weekday class dates marked as LEAVE."
+          ? "Leave approved and applicable class dates marked as LEAVE."
           : "Leave request rejected.",
       leave: populatedLeave,
     });

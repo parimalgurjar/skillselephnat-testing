@@ -100,6 +100,42 @@ const batchSchema = new mongoose.Schema(
     },
 
     /* =============================================
+       DATE-WISE ATTENDANCE SCHEDULE OVERRIDES
+    ============================================= */
+
+    scheduleOverrides: [
+      {
+        date: {
+          type: Date,
+          required: true,
+        },
+
+        status: {
+          type: String,
+          enum: ["CLASS", "OFF"],
+          required: true,
+        },
+
+        reason: {
+          type: String,
+          default: "",
+          trim: true,
+        },
+
+        updatedBy: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          default: null,
+        },
+
+        updatedAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+
+    /* =============================================
        BATCH START DATE
     ============================================= */
 

@@ -1,3 +1,4 @@
+
 const express = require("express");
 
 const {
@@ -9,6 +10,8 @@ const {
   getMyAttendance,
   getAttendanceReport,
   exportAttendance,
+  updateAttendanceSchedule,
+  updateSingleAttendance,
 } = require("../controllers/attendanceController");
 
 const {
@@ -31,12 +34,6 @@ router.get(
 
 /* =====================================================
    ADMIN / TEACHER - GET ATTENDANCE BATCHES
-
-   Teacher:
-   Only assigned attendance batches
-
-   Admin:
-   All active batches
 ===================================================== */
 
 router.get(
@@ -102,6 +99,31 @@ router.post(
 );
 
 /* =====================================================
+   ADMIN ONLY - UPDATE INDIVIDUAL ATTENDANCE
+
+   Students cannot modify attendance.
+   Teachers use the bulk attendance API.
+===================================================== */
+
+router.put(
+  "/:id",
+  protect,
+  authorize("ADMIN"),
+  updateSingleAttendance
+);
+
+/* =====================================================
+   ADMIN - UPDATE ATTENDANCE SCHEDULE
+===================================================== */
+
+router.post(
+  "/schedule",
+  protect,
+  authorize("ADMIN"),
+  updateAttendanceSchedule
+);
+
+/* =====================================================
    LEGACY API SUPPORT
 ===================================================== */
 
@@ -111,6 +133,11 @@ router.post(
   authorize("ADMIN", "TEACHER"),
   markAttendance
 );
+
+/* =====================================================
+   ADMIN - EXPORT ATTENDANCE
+===================================================== */
+
 router.get(
   "/export",
   protect,

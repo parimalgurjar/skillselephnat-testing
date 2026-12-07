@@ -18,6 +18,7 @@ import { getBatchLabel as getCommonBatchLabel } from "../../utils/batchUtils";
 import api from "../../services/api";
 import "./TeacherTaskReports.css";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
+
 const TeacherTaskReport = () => {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,29 +43,29 @@ const TeacherTaskReport = () => {
 
   /* BATCH HELPERS */
 
-const getBatchLabel = (student) => {
-  if (!student) return "No Batch";
+  const getBatchLabel = (student) => {
+    if (!student) return "No Batch";
 
-  const batch =
-    student.batch && typeof student.batch === "object"
-      ? student.batch
-      : student.batchId && typeof student.batchId === "object"
+    const batch =
+      student.batch && typeof student.batch === "object"
+        ? student.batch
+        : student.batchId && typeof student.batchId === "object"
         ? student.batchId
         : null;
 
-  if (batch) {
-    return getCommonBatchLabel(batch);
-  }
+    if (batch) {
+      return getCommonBatchLabel(batch);
+    }
 
-  if (student.batchTiming) {
-    return getCommonBatchLabel({
-      name: student.batchName || "",
-      batchTiming: student.batchTiming,
-    });
-  }
+    if (student.batchTiming) {
+      return getCommonBatchLabel({
+        name: student.batchName || "",
+        batchTiming: student.batchTiming,
+      });
+    }
 
-  return student.batchName || "No Batch";
-};
+    return student.batchName || "No Batch";
+  };
 
   const getBatchId = (student) => {
     if (!student) return "";
@@ -367,6 +368,12 @@ const getBatchLabel = (student) => {
       );
     }
 
+    if (activeSummaryFilter === "REJECTED") {
+      return batchSearchFilteredStudents.filter(
+        (student) => Number(student.stats?.rejected || 0) > 0
+      );
+    }
+
     return batchSearchFilteredStudents;
   }, [batchSearchFilteredStudents, activeSummaryFilter]);
 
@@ -380,6 +387,10 @@ const getBatchLabel = (student) => {
 
   const totalPending = batchSearchFilteredStudents.filter(
     (student) => Number(student.stats?.pending || 0) > 0
+  ).length;
+
+  const totalRejected = batchSearchFilteredStudents.filter(
+    (student) => Number(student.stats?.rejected || 0) > 0
   ).length;
 
   /* LOADING */
@@ -429,11 +440,11 @@ const getBatchLabel = (student) => {
 
             <div className="student-detail-header">
               <div className="student-detail-profile">
-              <ProfileAvatar
-  user={studentReport.student}
-  size={64}
-  className="student-detail-avatar"
-/>
+                <ProfileAvatar
+                  user={studentReport.student}
+                  size={64}
+                  className="student-detail-avatar"
+                />
 
                 <div>
                   <span>STUDENT TASK REPORT</span>
@@ -771,18 +782,18 @@ const getBatchLabel = (student) => {
           </div>
 
           <div className="teacher-batch-filter">
-           <CustomDropdown
-  className="teacher-task-batch-dropdown"
-  value={selectedBatchId}
-  onChange={setSelectedBatchId}
-  options={[
-    { value: "ALL", label: "All Batches" },
-    ...batches.map((batch) => ({
-      value: batch._id,
-      label: batch.label,
-    })),
-  ]}
-/>
+            <CustomDropdown
+              className="teacher-task-batch-dropdown"
+              value={selectedBatchId}
+              onChange={setSelectedBatchId}
+              options={[
+                { value: "ALL", label: "All Batches" },
+                ...batches.map((batch) => ({
+                  value: batch._id,
+                  label: batch.label,
+                })),
+              ]}
+            />
           </div>
         </div>
 
@@ -802,6 +813,7 @@ const getBatchLabel = (student) => {
       {/* SUMMARY CARDS */}
 
       <div className="teacher-report-summary-grid">
+        {/* TOTAL STUDENTS */}
         <button
           type="button"
           className={`teacher-report-summary-card summary-blue ${
@@ -821,6 +833,7 @@ const getBatchLabel = (student) => {
           </div>
         </button>
 
+        {/* COMPLETED TASKS */}
         <button
           type="button"
           className={`teacher-report-summary-card summary-green ${
@@ -840,6 +853,7 @@ const getBatchLabel = (student) => {
           </div>
         </button>
 
+        {/* PENDING TASKS */}
         <button
           type="button"
           className={`teacher-report-summary-card summary-yellow ${
@@ -858,6 +872,26 @@ const getBatchLabel = (student) => {
             <small>Students with pending tasks</small>
           </div>
         </button>
+
+        {/* REJECTED TASKS */}
+        <button
+          type="button"
+          className={`teacher-report-summary-card summary-red ${
+            activeSummaryFilter === "REJECTED" ? "selected" : ""
+          }`}
+          onClick={() => setActiveSummaryFilter("REJECTED")}
+          aria-pressed={activeSummaryFilter === "REJECTED"}
+        >
+          <div className="teacher-summary-icon red">
+            <XCircle size={22} />
+          </div>
+
+          <div className="teacher-report-summary-content">
+            <span>Rejected Tasks</span>
+            <h2>{totalRejected}</h2>
+            <small>Students with rejected tasks</small>
+          </div>
+        </button>
       </div>
 
       {/* STUDENTS */}
@@ -872,6 +906,8 @@ const getBatchLabel = (student) => {
                 ? "Students with completed tasks"
                 : activeSummaryFilter === "PENDING"
                 ? "Students with pending tasks"
+                : activeSummaryFilter === "REJECTED"
+                ? "Students with rejected tasks"
                 : "View progress and review submitted work."}
             </p>
           </div>
@@ -886,6 +922,8 @@ const getBatchLabel = (student) => {
                 ? "No students with completed tasks"
                 : activeSummaryFilter === "PENDING"
                 ? "No students with pending tasks"
+                : activeSummaryFilter === "REJECTED"
+                ? "No students with rejected tasks"
                 : "No students assigned"}
             </h3>
 
@@ -906,10 +944,10 @@ const getBatchLabel = (student) => {
               >
                 <div className="teacher-student-report-info">
                   <ProfileAvatar
-  user={student}
-  size={40}
-  className="teacher-student-avatar"
-/>
+                    user={student}
+                    size={40}
+                    className="teacher-student-avatar"
+                  />
 
                   <div>
                     <h3>{student.name}</h3>
@@ -950,7 +988,7 @@ const getBatchLabel = (student) => {
                     </strong>
                   </div>
                 </div>
-
+               
                 <button
                   className="view-student-report-btn"
                   type="button"

@@ -116,7 +116,14 @@ const StudentDashboard = () => {
   const student = dashboard?.student || {};
   const attendance = dashboard?.attendance || {};
   const tasks = dashboard?.tasks || {};
+const taskReportProgress =
+  dashboard?.taskReportProgress || {};
 
+const taskReportTotal =
+  Number(taskReportProgress.total) || 0;
+
+const taskReportCompleted =
+  Number(taskReportProgress.completed) || 0;
   const courseProgress = Number(
     dashboard?.courseProgress || 0
   );
@@ -125,9 +132,13 @@ const StudentDashboard = () => {
     attendance?.percentage || 0
   );
 
-  const totalTasks = Number(tasks?.total || 0);
-  const completedTasks = Number(tasks?.completed || 0);
-  const pendingTasks = Number(tasks?.pending || 0);
+  const totalTasks = Number(taskReportProgress.total) || 0;
+
+const completedTasks =
+  Number(taskReportProgress.completed) || 0;
+
+const pendingTasks =
+  Number(taskReportProgress.pending) || 0;
 
   /* =====================================================
      ATTENDANCE STATUS
@@ -331,7 +342,7 @@ const StudentDashboard = () => {
             </strong>
 
             <small>
-              Requires your attention
+                Awaiting approval
             </small>
           </div>
         </div>
@@ -427,8 +438,7 @@ const StudentDashboard = () => {
               </h3>
 
               <p>
-                Progress is calculated from
-                your completed tasks.
+                Progress increases only after your Task Report submissions are approved.
               </p>
 
               <div className="progress-bar">
@@ -444,8 +454,7 @@ const StudentDashboard = () => {
               </div>
 
               <span>
-                {completedTasks} of {totalTasks} tasks
-                completed
+               {taskReportCompleted} of {taskReportTotal} tasks approved
               </span>
             </div>
 
@@ -514,21 +523,29 @@ const StudentDashboard = () => {
                   {attendance.absentClasses || 0}
                 </strong>
               </div>
+<div>
+  <span>
+    Leave
+  </span>
 
+  <strong>
+    {attendance.leaveClasses || 0}
+  </strong>
+</div>
             </div>
 
             <div
-              className={
-                attendancePercentage >= 75
-                  ? "attendance-status good"
-                  : "attendance-status warning"
-              }
+             className={
+  attendancePercentage >= 90
+    ? "attendance-status good"
+    : "attendance-status warning"
+}
             >
-              {attendancePercentage >= 75 ? (
-                <CheckCircle2 size={16} />
-              ) : (
-                <AlertCircle size={16} />
-              )}
+              {attendancePercentage >= 90 ? (
+  <CheckCircle2 size={16} />
+) : (
+  <AlertCircle size={16} />
+)}
 
               {attendanceStatus}
             </div>

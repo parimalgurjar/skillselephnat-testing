@@ -3,7 +3,14 @@ const User = require("../models/User");
 const Attendance = require("../models/Attendance");
 const Task = require("../models/Task");
 const Batch = require("../models/Batch");
-
+const TaskReportTask = require("../models/TaskReportTask");
+const StudentTaskProgress = require("../models/StudentTaskProgress");
+const {
+  calculateAttendance,
+} = require("../utils/attendanceCalculator");
+const {
+  isScheduledClassDate,
+} = require("../utils/attendanceSchedule");
 /* =====================================================
    STUDENT DASHBOARD
 ===================================================== */
@@ -32,40 +39,57 @@ const getStudentDashboard = async (req, res) => {
       });
     }
 
-    /* ===============================================
-       ATTENDANCE
-       LEAVE COUNTED AS ABSENT
-    =============================================== */
+ 
+/* ===============================================
+   ATTENDANCE
+   CENTRALIZED CALCULATION
+=============================================== */
 
-    const attendanceRecords = await Attendance.find({
-      studentId,
+const attendanceRecords = await Attendance.find({
+  studentId,
+})
+  .select(
+    "studentId batchId status date markedAt updatedAt createdAt"
+  )
+  .sort({
+    markedAt: -1,
+    updatedAt: -1,
+    createdAt: -1,
+  })
+  .lean();
+
+// Find all batches associated with these records.
+// This also supports students with historical batch records.
+const attendanceBatchIds = [
+  ...new Set(
+    attendanceRecords
+      .map((record) =>
+        record.batchId
+          ? String(record.batchId._id || record.batchId)
+          : null
+      )
+      .filter(Boolean)
+  ),
+];
+
+const attendanceBatches = attendanceBatchIds.length
+  ? await Batch.find({
+      _id: { $in: attendanceBatchIds },
     })
-      .select("status")
-      .lean();
+      .select("_id classDays scheduleOverrides")
+      .lean()
+  : [];
 
-    const totalClasses = attendanceRecords.length;
+const attendanceStats = calculateAttendance(
+  attendanceRecords,
+  attendanceBatches
+);
 
-    const presentClasses = attendanceRecords.filter(
-      (record) => record.status === "PRESENT"
-    ).length;
-
-    const absentClasses = attendanceRecords.filter(
-      (record) => record.status === "ABSENT"
-    ).length;
-
-    const leaveClasses = attendanceRecords.filter(
-      (record) => record.status === "LEAVE"
-    ).length;
-
-    const eligibleClasses =
-      presentClasses + absentClasses + leaveClasses;
-
-    const attendancePercentage =
-      eligibleClasses > 0
-        ? Math.round(
-            (presentClasses / eligibleClasses) * 100
-          )
-        : 0;
+const totalClasses = attendanceStats.total;
+const presentClasses = attendanceStats.present;
+const absentClasses = attendanceStats.absent;
+const leaveClasses = attendanceStats.leave;
+const attendancePercentage = attendanceStats.percentage;
 
     /* ===============================================
        TASKS
@@ -175,12 +199,64 @@ const getStudentDashboard = async (req, res) => {
        COURSE PROGRESS
     =============================================== */
 
-    const courseProgress =
-      totalTasks > 0
-        ? Math.round(
-            (submittedTasks.length / totalTasks) * 100
-          )
-        : 0;
+    /* ===============================================
+   COURSE PROGRESS
+   BASED ON APPROVED TASK REPORTS ONLY
+=============================================== */
+
+// Get all Task Report tasks.
+// Same denominator as Student Task Report.
+const taskReportTasks = await TaskReportTask.find({})
+  .select("_id")
+  .lean();
+
+const taskReportTaskIds = taskReportTasks.map(
+  (task) => task._id
+);
+
+// Get logged-in student's Task Report progress.
+const taskReportRecords = taskReportTaskIds.length
+  ? await StudentTaskProgress.find({
+      studentId,
+      taskId: {
+        $in: taskReportTaskIds,
+      },
+    })
+      .select("taskId status")
+      .lean()
+  : [];
+
+// Only teacher/admin approved tasks count.
+const approvedTaskReportCount = taskReportRecords.filter(
+  (record) => record.status === "COMPLETED"
+).length;
+
+const pendingTaskReportCount = taskReportRecords.filter(
+  (record) => record.status === "PENDING"
+).length;
+
+const rejectedTaskReportCount = taskReportRecords.filter(
+  (record) => record.status === "REJECTED"
+).length;
+
+const totalTaskReportTasks = taskReportTasks.length;
+
+const notStartedTaskReportCount = Math.max(
+  totalTaskReportTasks -
+    approvedTaskReportCount -
+    pendingTaskReportCount -
+    rejectedTaskReportCount,
+  0
+);
+
+const courseProgress =
+  totalTaskReportTasks > 0
+    ? Math.round(
+        (approvedTaskReportCount /
+          totalTaskReportTasks) *
+          100
+      )
+    : 0;
 
     /* ===============================================
        RESPONSE
@@ -248,6 +324,14 @@ const getStudentDashboard = async (req, res) => {
         },
 
         courseProgress,
+        taskReportProgress: {
+  total: totalTaskReportTasks,
+  completed: approvedTaskReportCount,
+  pending: pendingTaskReportCount,
+  rejected: rejectedTaskReportCount,
+  notStarted: notStartedTaskReportCount,
+  percentage: courseProgress,
+},
 
         announcements: [],
       },
@@ -303,40 +387,68 @@ const getStudentProfile = async (req, res) => {
       });
     }
 
-    /* ===============================================
-       ATTENDANCE STATS
-       LEAVE COUNTED AS ABSENT
-    =============================================== */
+   
+/* ===============================================
+   ATTENDANCE STATS
+   CENTRALIZED CALCULATION
+=============================================== */
 
-    const attendanceRecords = await Attendance.find({
-      studentId,
+const attendanceRecords = await Attendance.find({
+  studentId,
+})
+  .select(
+    "studentId batchId status date markedAt updatedAt createdAt"
+  )
+  .sort({
+    markedAt: -1,
+    updatedAt: -1,
+    createdAt: -1,
+  })
+  .lean();
+
+// Collect all historical batch IDs.
+const attendanceBatchIds = [
+  ...new Set(
+    attendanceRecords
+      .map((record) =>
+        record.batchId
+          ? String(record.batchId._id || record.batchId)
+          : null
+      )
+      .filter(Boolean)
+  ),
+];
+
+// Fetch schedule information for all historical batches.
+const attendanceBatches = attendanceBatchIds.length
+  ? await Batch.find({
+      _id: {
+        $in: attendanceBatchIds,
+      },
     })
-      .select("status")
-      .lean();
+      .select("_id classDays scheduleOverrides")
+      .lean()
+  : [];
 
-    const totalClasses = attendanceRecords.length;
+// Centralized attendance calculation.
+const attendanceStats = calculateAttendance(
+  attendanceRecords,
+  attendanceBatches
+);
 
-    const presentClasses = attendanceRecords.filter(
-      (record) => record.status === "PRESENT"
-    ).length;
+const totalClasses = attendanceStats.total;
 
-    const absentClasses = attendanceRecords.filter(
-      (record) => record.status === "ABSENT"
-    ).length;
+const presentClasses = attendanceStats.present;
 
-    const leaveClasses = attendanceRecords.filter(
-      (record) => record.status === "LEAVE"
-    ).length;
+const absentClasses = attendanceStats.absent;
 
-    const eligibleClasses =
-      presentClasses + absentClasses + leaveClasses;
+const leaveClasses = attendanceStats.leave;
 
-    const attendancePercentage =
-      eligibleClasses > 0
-        ? Math.round(
-            (presentClasses / eligibleClasses) * 100
-          )
-        : 0;
+const attendancePercentage = attendanceStats.percentage;
+
+
+
+  
 
     /* ===============================================
        PROFILE RESPONSE
@@ -459,9 +571,9 @@ const getAdminReports = async (req, res) => {
     =============================================== */
 
     const batches = await Batch.find({})
-      .select(
-        "name code batchTiming startTime endTime status"
-      )
+    .select(
+  "_id name code batchTiming startTime endTime status classDays scheduleOverrides"
+)
       .sort({
         createdAt: 1,
       })
@@ -510,11 +622,16 @@ const getAdminReports = async (req, res) => {
        GET ATTENDANCE BY BATCH ID
     =============================================== */
 
-    const attendanceRecords = await Attendance.find({})
-      .select(
-        "studentId batchId status date"
-      )
-      .lean();
+   const attendanceRecords = await Attendance.find({})
+  .select(
+    "studentId batchId status date markedAt updatedAt createdAt"
+  )
+  .sort({
+    markedAt: -1,
+    updatedAt: -1,
+    createdAt: -1,
+  })
+  .lean();
 
     /* ===============================================
        GET TASKS BY BATCH ID
@@ -558,38 +675,23 @@ const getAdminReports = async (req, res) => {
         status: "ACTIVE",
       });
 
-    /* ===============================================
-       OVERALL ATTENDANCE
+  /* ===============================================
+   OVERALL ATTENDANCE
+   CENTRALIZED CALCULATION
+=============================================== */
 
-       Historical records remain included.
-       LEAVE COUNTED AS ABSENT.
-    =============================================== */
+const attendanceStats = calculateAttendance(
+  attendanceRecords,
+  batches
+);
 
-    const presentRecords =
-      attendanceRecords.filter(
-        (record) => record.status === "PRESENT"
-      ).length;
+const presentRecords = attendanceStats.present;
+const absentRecords = attendanceStats.absent;
+const leaveRecords = attendanceStats.leave;
 
-    const absentRecords =
-      attendanceRecords.filter(
-        (record) => record.status === "ABSENT"
-      ).length;
+const totalEligibleRecords = attendanceStats.total;
 
-    const leaveRecords =
-      attendanceRecords.filter(
-        (record) => record.status === "LEAVE"
-      ).length;
-
-    const totalEligibleRecords =
-      presentRecords + absentRecords + leaveRecords;
-
-    const averageAttendance =
-      totalEligibleRecords > 0
-        ? Math.round(
-            (presentRecords /
-              totalEligibleRecords) * 100
-          )
-        : 0;
+const averageAttendance = attendanceStats.percentage;
 
     /* ===============================================
        TASK COMPLETION
@@ -671,39 +773,41 @@ const getAdminReports = async (req, res) => {
           )
         );
 
-        const batchAttendance =
-          attendanceRecords.filter(
-            (record) =>
-              String(record.batchId) === batchId &&
-              studentIds.has(
-                String(record.studentId)
-              )
-          );
+     
+const batchAttendance = attendanceRecords.filter(
+  (record) => {
+    const recordBatchId = String(
+      record.batchId?._id || record.batchId || ""
+    );
 
-        const batchPresent =
-          batchAttendance.filter(
-            (record) => record.status === "PRESENT"
-          ).length;
+    const recordStudentId = String(
+      record.studentId?._id || record.studentId || ""
+    );
 
-        const batchAbsent =
-          batchAttendance.filter(
-            (record) => record.status === "ABSENT"
-          ).length;
+    return (
+      recordBatchId === batchId &&
+      studentIds.has(recordStudentId)
+    );
+  }
+);
 
-        const batchLeave =
-          batchAttendance.filter(
-            (record) => record.status === "LEAVE"
-          ).length;
+// Use centralized attendance calculation.
+const batchAttendanceStats = calculateAttendance(
+  batchAttendance,
+  [batch]
+);
 
-        const batchEligible =
-          batchPresent + batchAbsent + batchLeave;
+const batchPresent = batchAttendanceStats.present;
 
-        const attendancePercentage =
-          batchEligible > 0
-            ? Math.round(
-                (batchPresent / batchEligible) * 100
-              )
-            : 0;
+const batchAbsent = batchAttendanceStats.absent;
+
+const batchLeave = batchAttendanceStats.leave;
+
+const batchEligible = batchAttendanceStats.total;
+
+const attendancePercentage =
+  batchAttendanceStats.percentage;
+
 
         const batchTasks =
           tasks.filter(
@@ -799,43 +903,35 @@ const getAdminReports = async (req, res) => {
           1
         );
 
-      const monthAttendance =
-        attendanceRecords.filter(
-          (record) => {
-            const recordDate =
-              new Date(record.date);
+    
+const monthAttendance = attendanceRecords.filter(
+  (record) => {
+    const recordDate = new Date(record.date);
 
-            return (
-              recordDate >= monthDate &&
-              recordDate < nextMonth
-            );
-          }
-        );
+    return (
+      !Number.isNaN(recordDate.getTime()) &&
+      recordDate >= monthDate &&
+      recordDate < nextMonth
+    );
+  }
+);
 
-      const monthPresent =
-        monthAttendance.filter(
-          (record) => record.status === "PRESENT"
-        ).length;
+// Centralized attendance calculation.
+const monthlyAttendanceStats = calculateAttendance(
+  monthAttendance,
+  batches
+);
 
-      const monthAbsent =
-        monthAttendance.filter(
-          (record) => record.status === "ABSENT"
-        ).length;
+const monthPresent = monthlyAttendanceStats.present;
 
-      const monthLeave =
-        monthAttendance.filter(
-          (record) => record.status === "LEAVE"
-        ).length;
+const monthAbsent = monthlyAttendanceStats.absent;
 
-      const monthEligible =
-        monthPresent + monthAbsent + monthLeave;
+const monthLeave = monthlyAttendanceStats.leave;
 
-      const monthlyAttendance =
-        monthEligible > 0
-          ? Math.round(
-              (monthPresent / monthEligible) * 100
-            )
-          : 0;
+const monthEligible = monthlyAttendanceStats.total;
+
+const monthlyAttendance = monthlyAttendanceStats.percentage;
+
 
       let monthTaskOpportunities = 0;
 
