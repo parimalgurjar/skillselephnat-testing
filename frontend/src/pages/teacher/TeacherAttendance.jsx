@@ -50,12 +50,14 @@ const formatStudent = (student) => {
           .slice(0, 2)
           .toUpperCase()
       : "ST",
-    status:
-      attendanceStatus === "ABSENT"
-        ? "Absent"
-        : attendanceStatus === "LEAVE"
-          ? "Leave"
-          : "Present",
+  status:
+  attendanceStatus === "PRESENT"
+    ? "Present"
+    : attendanceStatus === "ABSENT"
+      ? "Absent"
+      : attendanceStatus === "LEAVE"
+        ? "Leave"
+        : null,
     alreadyMarked: Boolean(attendanceStatus),
     isApprovedLeave,
   };
@@ -237,7 +239,22 @@ if (offDay) {
 }
 
 const fetchedStudents = response.data?.students || [];
-setStudents(fetchedStudents.map(formatStudent));
+
+const isAttendanceSubmitted = Boolean(
+  response.data?.attendanceMeta?.isMarked
+);
+
+setStudents(
+  fetchedStudents.map((student) =>
+    formatStudent({
+      ...student,
+      attendanceStatus: isAttendanceSubmitted
+        ? student.attendanceStatus
+        : null,
+     isApprovedLeave: Boolean(student.isApprovedLeave),
+    })
+  )
+);
       } catch (error) {
         if (!active) return;
 
@@ -314,10 +331,11 @@ setAutoSaveStatus("idle");
 }
    
 
-    const hasChanges = students.some(
-      (student) =>
-        !student.isApprovedLeave && student.status !== "Present"
-    );
+  const hasChanges = students.some(
+  (student) =>
+    student.status !==
+    (student.isApprovedLeave ? "Leave" : "Present")
+);
 
     if (!hasChanges) return;
 
@@ -371,6 +389,17 @@ setAutoSaveStatus("idle");
       }
       return;
     }
+    const hasUnmarkedStudents = students.some(
+  (student) =>
+    !["Present", "Absent", "Leave"].includes(student.status)
+);
+
+if (hasUnmarkedStudents) {
+  if (!silent) {
+    setError("Please mark attendance for all students before saving.");
+  }
+  return;
+}
 
     const batchIdToSave = selectedBatchId;
     const dateToSave = selectedDate;
@@ -391,10 +420,23 @@ setAutoSaveStatus("idle");
     }
 
     try {
-      const attendanceData = studentsToSave.map((student) => ({
-        studentId: student._id,
-        status: student.status.toUpperCase(),
-      }));
+    
+const attendanceData = studentsToSave
+  .filter((student) =>
+    ["Present", "Absent", "Leave"].includes(student.status)
+  )
+  .map((student) => ({
+    studentId: student._id,
+    status: student.status.toUpperCase(),
+  }));
+
+if (attendanceData.length === 0) {
+  savingRef.current = false;
+  setSaving(false);
+  setAutoSaveStatus("idle");
+  return;
+}
+
 
       const response = await api.post("/attendance/mark", {
         batchId: batchIdToSave,
