@@ -1261,20 +1261,28 @@ const getStudentsForAttendance =
         attendanceMap.clear();
       }
 
-      const attendanceMeta = isOffDay
-        ? {
-            isMarked: false,
-            markedBy: null,
-            markedAt: null,
-            editableUntil: null,
-            isOwner: false,
-            isLocked: false,
-            canEdit: false,
-          }
-        : getAttendanceEditMeta(
-            attendanceRecords,
-            req
-          );
+  
+const submittedAttendanceRecords =
+  attendanceRecords.filter((record) =>
+    ["PRESENT", "ABSENT"].includes(record.status)
+  );
+
+const attendanceMeta = isOffDay
+  ? {
+      isMarked: false,
+      markedBy: null,
+      markedAt: null,
+      editableUntil: null,
+      isOwner: false,
+      isLocked: false,
+      canEdit: false,
+    }
+  : getAttendanceEditMeta(
+      submittedAttendanceRecords,
+      req
+    );
+
+
 
       const approvedLeaves = await LeaveRequest.find({
         batchId: selectedBatch._id,
@@ -1665,8 +1673,8 @@ const markAttendance =
         await Attendance.find({
           batchId: selectedBatch._id,
           status: {
-            $in: ["PRESENT", "ABSENT", "LEAVE"],
-          },
+  $in: ["PRESENT", "ABSENT"],
+},
           date: {
             $gte: dateRange.start,
             $lt: dateRange.end,
