@@ -607,7 +607,15 @@ isOffDay ||
         }.`,
       };
     }
-
+if (!attendanceMeta.canEdit) {
+  return {
+    type: "locked",
+    icon: <Lock size={17} />,
+    message: `This attendance was marked by ${
+      attendanceMeta.markedBy?.name || "another teacher"
+    }. You have view-only access.`,
+  };
+}
     return {
       type: "editable",
       icon: <Clock size={17} />,
