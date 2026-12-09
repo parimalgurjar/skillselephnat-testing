@@ -39,10 +39,9 @@ const formatStudent = (student) => {
     student.attendanceStatus || ""
   ).toUpperCase();
 
-  const isApprovedLeave = Boolean(
-    student.isApprovedLeave ||
-    attendanceStatus === "LEAVE"
-  );
+ const isApprovedLeave = Boolean(
+  student.isApprovedLeave
+);
 
   const normalizedStatus = isApprovedLeave
     ? "LEAVE"
@@ -304,14 +303,13 @@ setAutoSaveStatus("idle");
     );
 
     // Teachers cannot manually add Leave or change approved Leave.
-    if (
-      !currentStudent ||
-      currentStudent.status === status ||
-      currentStudent.isApprovedLeave ||
-      status === "Leave"
-    ) {
-      return;
-    }
+   if (
+  !currentStudent ||
+  currentStudent.status === status ||
+  currentStudent.isApprovedLeave
+) {
+  return;
+}
 
     setStudents((previousStudents) =>
       previousStudents.map((student) =>
@@ -1072,18 +1070,33 @@ if (!attendanceMeta.canEdit) {
                         </button>
 
                         {/* LEAVE - ADMIN APPROVAL ONLY */}
-                        <button
-                          className={
-                            student.status === "Leave"
-                              ? "leave active"
-                              : "leave"
-                          }
-                          disabled={true}
-                          title="Leave can only be added after admin approval"
-                        >
-                          <Clock size={15} />
-                          Leave
-                        </button>
+                       
+{/* LEAVE - MANUAL OR APPROVED */}
+<button
+  className={
+    student.status === "Leave"
+      ? "leave active"
+      : "leave"
+  }
+  onClick={() =>
+    updateAttendance(student.id, "Leave")
+  }
+  disabled={
+    !isActiveBatch(selectedBatch) ||
+    saving ||
+    !attendanceMeta.canEdit ||
+    student.isApprovedLeave
+  }
+  title={
+    student.isApprovedLeave
+      ? "Leave approved by admin"
+      : "Mark Leave"
+  }
+>
+  <Clock size={15} />
+  Leave
+</button>
+
                       </div>
                     </td>
                   </tr>

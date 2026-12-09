@@ -1624,31 +1624,7 @@ const markAttendance =
           });
         }
 
-        const manualLeave = normalizedAttendance.some(
-          (item) => item.status === "LEAVE"
-        );
-
-        if (manualLeave) {
-          const approvedIds = new Set(
-            approvedLeaves.map((leave) =>
-              leave.studentId.toString()
-            )
-          );
-
-          const unauthorizedLeave = normalizedAttendance.some(
-            (item) =>
-              item.status === "LEAVE" &&
-              !approvedIds.has(item.studentId.toString())
-          );
-
-          if (unauthorizedLeave) {
-            return res.status(403).json({
-              success: false,
-              message:
-                "Teachers cannot manually mark leave. Leave must be approved by admin.",
-            });
-          }
-        }
+       
       }
 
       const totalActiveStudents =
