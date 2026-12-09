@@ -480,6 +480,25 @@ const getTeacherDashboard = async (req, res) => {
 
     const { batches, stats } = overview;
 
+/* =============================================
+   ATTENDANCE ASSIGNED BATCHES
+   Only batches assigned for attendance marking
+============================================= */
+
+const attendanceAssignedBatches = await Batch.find({
+  status: "ACTIVE",
+  attendanceTeachers: teacherId,
+})
+  .select(
+    "_id name code batchTiming startTime endTime status"
+  )
+  .sort({
+    startTime: 1,
+    name: 1,
+  })
+  .lean();
+
+
     /* ACTIVE TASKS */
 
     const activeTasks = await Task.countDocuments({
@@ -510,22 +529,29 @@ const getTeacherDashboard = async (req, res) => {
     /* UPCOMING CLASSES */
 
     
-const upcomingClasses = batches.map((batch, index) => ({
-  id: index + 1,
-  _id: batch._id,
 
-  // Prefer the actual start and end time fields.
-  time:
-    batch.startTime && batch.endTime
-      ? `${batch.startTime} - ${batch.endTime}`
-      : batch.batchTiming || "",
+/* =============================================
+   ATTENDANCE ASSIGNED BATCHES
+============================================= */
 
-  title: batch.name || "Scheduled Class",
+const upcomingClasses = attendanceAssignedBatches.map(
+  (batch, index) => ({
+    id: index + 1,
+    _id: batch._id,
 
-  batch: batch.code || batch.name || "",
+    time:
+      batch.startTime && batch.endTime
+        ? `${batch.startTime} - ${batch.endTime}`
+        : batch.batchTiming || "",
 
-  status: "Active",
-}));
+    title: batch.name || "Assigned Batch",
+
+    batch: batch.code || "",
+
+    status: "Assigned",
+  })
+);
+
 
 
     return res.status(200).json({

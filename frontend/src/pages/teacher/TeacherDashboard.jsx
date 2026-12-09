@@ -296,10 +296,10 @@ const TeacherDashboard = () => {
           <div className="teacher-card-header">
 
             <div>
-              <h2>Today's Classes</h2>
+              <h2>Attendance Assigned Batches</h2>
 
               <p>
-                Your assigned batch timings.
+                Batches assigned to you for attendance marking.
               </p>
             </div>
 
@@ -322,7 +322,7 @@ const TeacherDashboard = () => {
                   textAlign: "center",
                 }}
               >
-                No classes scheduled.
+                No attendance batches assigned to you.
               </div>
 
             ) : (
@@ -359,7 +359,7 @@ const TeacherDashboard = () => {
                   </div>
 
                   <div className="class-status">
-                    Upcoming
+                      Assigned
                   </div>
 
                 </div>
