@@ -32,16 +32,27 @@ const isActiveBatch = (batch) =>
   String(batch?.status || "").toUpperCase() === "ACTIVE";
 
 // FORMAT STUDENT
+
+// FORMAT STUDENT
 const formatStudent = (student) => {
-  const attendanceStatus = student.attendanceStatus;
+  const attendanceStatus = String(
+    student.attendanceStatus || ""
+  ).toUpperCase();
 
   const isApprovedLeave = Boolean(
-    student.isApprovedLeave || attendanceStatus === "LEAVE"
+    student.isApprovedLeave ||
+    attendanceStatus === "LEAVE"
   );
+
+  const normalizedStatus = isApprovedLeave
+    ? "LEAVE"
+    : attendanceStatus;
 
   return {
     ...student,
+
     id: student._id,
+
     initials: student.name
       ? student.name
           .split(" ")
@@ -50,18 +61,22 @@ const formatStudent = (student) => {
           .slice(0, 2)
           .toUpperCase()
       : "ST",
-  status:
-  attendanceStatus === "PRESENT"
-    ? "Present"
-    : attendanceStatus === "ABSENT"
-      ? "Absent"
-      : attendanceStatus === "LEAVE"
-        ? "Leave"
-        : null,
-    alreadyMarked: Boolean(attendanceStatus),
+
+    status:
+      normalizedStatus === "PRESENT"
+        ? "Present"
+        : normalizedStatus === "ABSENT"
+          ? "Absent"
+          : normalizedStatus === "LEAVE"
+            ? "Leave"
+            : null,
+
+    alreadyMarked: Boolean(normalizedStatus),
+
     isApprovedLeave,
   };
 };
+
 
 const TeacherAttendance = () => {
   const [batches, setBatches] = useState([]);
@@ -240,21 +255,13 @@ if (offDay) {
 
 const fetchedStudents = response.data?.students || [];
 
-const isAttendanceSubmitted = Boolean(
-  response.data?.attendanceMeta?.isMarked
-);
 
 setStudents(
   fetchedStudents.map((student) =>
-    formatStudent({
-      ...student,
-      attendanceStatus: isAttendanceSubmitted
-        ? student.attendanceStatus
-        : null,
-     isApprovedLeave: Boolean(student.isApprovedLeave),
-    })
+    formatStudent(student)
   )
 );
+
       } catch (error) {
         if (!active) return;
 
