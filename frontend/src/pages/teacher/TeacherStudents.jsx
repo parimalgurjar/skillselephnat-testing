@@ -88,7 +88,7 @@ const TeacherStudents = () => {
   const [search, setSearch] = useState("");
   const [selectedBatchId, setSelectedBatchId] = useState("All");
   const [metricFilter, setMetricFilter] = useState("all");
-
+const [attendanceSort, setAttendanceSort] = useState("default");
   const [students, setStudents] = useState([]);
   const [batches, setBatches] = useState([]);
 
@@ -199,7 +199,9 @@ const TeacherStudents = () => {
       if (metricFilter === "active") {
         return isStudentActive(student);
       }
-
+if (metricFilter === "inactive") {
+  return student.status === "INACTIVE";
+}
       if (metricFilter === "attendance") {
         return (
           student.attendance != null &&
@@ -218,6 +220,40 @@ const TeacherStudents = () => {
     });
   }, [matchingStudents, metricFilter]);
 
+/* =====================================================
+   ATTENDANCE SORTING
+===================================================== */
+
+const sortedStudents = useMemo(() => {
+  const sorted = [...filteredStudents];
+
+  if (attendanceSort === "highToLow") {
+    sorted.sort((a, b) => {
+      const aValue =
+        a.attendance != null ? Number(a.attendance) : -1;
+
+      const bValue =
+        b.attendance != null ? Number(b.attendance) : -1;
+
+      return bValue - aValue;
+    });
+  }
+
+  if (attendanceSort === "lowToHigh") {
+    sorted.sort((a, b) => {
+      const aValue =
+        a.attendance != null ? Number(a.attendance) : Infinity;
+
+      const bValue =
+        b.attendance != null ? Number(b.attendance) : Infinity;
+
+      return aValue - bValue;
+    });
+  }
+
+  return sorted;
+}, [filteredStudents, attendanceSort]);
+
   /* =====================================================
      DYNAMIC STATISTICS
   ===================================================== */
@@ -227,6 +263,9 @@ const TeacherStudents = () => {
   const activeStudents = matchingStudents.filter(
     isStudentActive
   ).length;
+  const inactiveStudents = matchingStudents.filter(
+  (student) => student.status === "INACTIVE"
+).length;
 
   const attendanceStudents = matchingStudents.filter(
     (student) => student.attendance != null
@@ -274,7 +313,7 @@ const averageAttendance =
     all: "All Students",
     active: "Active Students",
     attendance: "Students Below 90% Attendance",
-    performance: "Students Below 70% Performance",
+    inactive: "Inactive Students",
   };
 
   /* =====================================================
@@ -438,23 +477,28 @@ const getStudentId = (student) => {
           </small>
         </button>
 
-        {/* PERFORMANCE */}
+     
+{/* INACTIVE STUDENTS */}
 
-        <button
-          type="button"
-          className={`student-overview-card ${
-            metricFilter === "performance" ? "selected" : ""
-          }`}
-          onClick={() => setMetricFilter("performance")}
-          aria-pressed={metricFilter === "performance"}
-        >
-          <span>Avg. Performance</span>
-          <strong>{averagePerformance}%</strong>
+<button
+  type="button"
+  className={`student-overview-card ${
+    metricFilter === "inactive" ? "selected" : ""
+  }`}
+  onClick={() => setMetricFilter("inactive")}
+  aria-pressed={metricFilter === "inactive"}
+>
+  <span>Inactive Students</span>
 
-          <small className="yellow-text">
-            Click to view below 70%
-          </small>
-        </button>
+  <strong>{inactiveStudents}</strong>
+
+  <small className="yellow-text">
+    Currently inactive
+  </small>
+</button>
+
+
+       
 
       </div>
 
@@ -506,6 +550,29 @@ const getStudentId = (student) => {
   ]}
 />
 
+{/* ATTENDANCE SORT FILTER */}
+
+<CustomDropdown
+  className="teacher-students-sort-dropdown"
+  value={attendanceSort}
+  onChange={setAttendanceSort}
+  options={[
+    {
+      value: "default",
+      label: "Default Order",
+    },
+    {
+      value: "highToLow",
+      label: "Attendance: High to Low",
+    },
+    {
+      value: "lowToHigh",
+      label: "Attendance: Low to High",
+    },
+  ]}
+/>
+
+
           </div>
         </div>
 
@@ -528,9 +595,9 @@ const getStudentId = (student) => {
 
             <tbody>
 
-              {filteredStudents.length > 0 ? (
+              {sortedStudents.length > 0 ? (
 
-                filteredStudents.map((student) => {
+            sortedStudents.map((student) => {
 
                   const status = getStudentStatus(student);
 
