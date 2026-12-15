@@ -1095,3 +1095,56 @@ width: 100%;
     font-size: 17px;
   }
 }
+/* TEACHER REJECTION FEEDBACK */
+
+.student-task-rejection-reason {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fff7f7;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+}
+
+.student-rejection-heading,
+.student-rejection-audio-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.student-rejection-heading {
+  color: #dc2626;
+  margin-bottom: 12px;
+}
+
+.student-rejection-text {
+  color: #374151;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.student-rejection-text p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.student-rejection-audio {
+  margin-top: 14px;
+  padding: 13px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.student-rejection-audio-heading {
+  color: #011451;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.student-rejection-audio audio {
+  display: block;
+  width: 100%;
+  max-width: 450px;
+}

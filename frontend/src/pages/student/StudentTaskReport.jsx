@@ -12,6 +12,7 @@ import {
   ListChecks,
   Link2,
   ImagePlus,
+  Mic,
 } from "lucide-react";
 
 import api from "../../services/api";
@@ -27,8 +28,9 @@ const StudentTaskReport = () => {
   const [selectedImages, setSelectedImages] = useState({});
 
   const [activeFilter, setActiveFilter] = useState("ALL");
-const [alert, setAlert] = useState(null);
-const submittingTaskIdsRef = useRef(new Set());
+  const [alert, setAlert] = useState(null);
+
+  const submittingTaskIdsRef = useRef(new Set());
   const progressSectionRef = useRef(null);
 
   /* FETCH MY TASK REPORT */
@@ -65,86 +67,80 @@ const submittingTaskIdsRef = useRef(new Set());
 
   /* SUBMIT TASK FOR APPROVAL */
 
-  /* SUBMIT TASK FOR APPROVAL */
-
-const handleSubmitTask = async (taskId) => {
-  // Prevent duplicate clicks for the same task.
-  if (submittingTaskIdsRef.current.has(taskId)) {
-    return;
-  }
-
-  submittingTaskIdsRef.current.add(taskId);
-
-  try {
-    setSubmittingTaskId(taskId);
-    setError("");
-    setAlert(null);
-
-    const formData = new FormData();
-
-    formData.append(
-      "submissionLink",
-      submissionLinks[taskId] || ""
-    );
-
-    (selectedImages[taskId] || []).forEach((file) => {
-      formData.append("images", file);
-    });
-
-    const response = await api.post(
-      `/task-report/tasks/${taskId}/submit`,
-      formData,
-      {
-        timeout: 120000,
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
-    );
-
-    if (!response.data?.success) {
-      throw new Error(
-        response.data?.message || "Unable to submit task"
-      );
+  const handleSubmitTask = async (taskId) => {
+    // Prevent duplicate submissions.
+    if (submittingTaskIdsRef.current.has(taskId)) {
+      return;
     }
 
-    // Clear submitted form fields.
-    setSubmissionLinks((previous) => ({
-      ...previous,
-      [taskId]: "",
-    }));
+    submittingTaskIdsRef.current.add(taskId);
 
-    setSelectedImages((previous) => ({
-      ...previous,
-      [taskId]: [],
-    }));
+    try {
+      setSubmittingTaskId(taskId);
+      setError("");
+      setAlert(null);
 
-    // Refresh task status from backend.
-    await fetchMyTaskReport();
+      const formData = new FormData();
 
-    // Show confirmation popup.
-    setAlert({
-      type: "success",
-      title: "Task Submitted Successfully!",
-      message:
-        "Your task has been sent for approval. You will be notified once your teacher reviews it.",
-    });
-  } catch (error) {
-    console.error("Submit Task Error:", error);
+      formData.append(
+        "submissionLink",
+        submissionLinks[taskId] || ""
+      );
 
-    setAlert({
-      type: "error",
-      title: "Submission Failed",
-      message:
-        error.response?.data?.message ||
-        error.message ||
-        "Unable to submit your task. Please try again.",
-    });
-  } finally {
-    submittingTaskIdsRef.current.delete(taskId);
-    setSubmittingTaskId(null);
-  }
-};
+      (selectedImages[taskId] || []).forEach((file) => {
+        formData.append("images", file);
+      });
+
+      const response = await api.post(
+        `/task-report/tasks/${taskId}/submit`,
+        formData,
+        {
+          timeout: 120000,
+        }
+      );
+
+      if (!response.data?.success) {
+        throw new Error(
+          response.data?.message || "Unable to submit task"
+        );
+      }
+
+      // Clear submitted form fields.
+      setSubmissionLinks((previous) => ({
+        ...previous,
+        [taskId]: "",
+      }));
+
+      setSelectedImages((previous) => ({
+        ...previous,
+        [taskId]: [],
+      }));
+
+      // Refresh task status.
+      await fetchMyTaskReport();
+
+      setAlert({
+        type: "success",
+        title: "Task Submitted Successfully!",
+        message:
+          "Your task has been sent for approval. You will be notified once your teacher reviews it.",
+      });
+    } catch (error) {
+      console.error("Submit Task Error:", error);
+
+      setAlert({
+        type: "error",
+        title: "Submission Failed",
+        message:
+          error.response?.data?.message ||
+          error.message ||
+          "Unable to submit your task. Please try again.",
+      });
+    } finally {
+      submittingTaskIdsRef.current.delete(taskId);
+      setSubmittingTaskId(null);
+    }
+  };
 
   /* STATUS CONFIG */
 
@@ -424,6 +420,8 @@ const handleSubmitTask = async (taskId) => {
                   ? "All Assigned Tasks"
                   : activeFilter === "COMPLETED"
                   ? "Completed Tasks"
+                  : activeFilter === "REJECTED"
+                  ? "Rejected Tasks"
                   : "Pending Review Tasks"}
               </h2>
 
@@ -450,6 +448,8 @@ const handleSubmitTask = async (taskId) => {
               <h3>
                 {activeFilter === "COMPLETED"
                   ? "No Completed Tasks"
+                  : activeFilter === "REJECTED"
+                  ? "No Rejected Tasks"
                   : "No Pending Tasks"}
               </h3>
 
@@ -507,6 +507,11 @@ const handleSubmitTask = async (taskId) => {
                         task.status === "NOT_STARTED" ||
                         task.status === "REJECTED";
 
+                      const hasRejectionFeedback =
+                        task.status === "REJECTED" &&
+                        (task.rejectionReason ||
+                          task.rejectionAudio?.url);
+
                       return (
                         <div
                           className="student-task-card"
@@ -527,18 +532,45 @@ const handleSubmitTask = async (taskId) => {
                               <p>{task.description}</p>
                             )}
 
-                            {/* REJECTION REASON */}
+                            {/* REJECTION FEEDBACK */}
 
-                            {task.status === "REJECTED" &&
-                              task.rejectionReason && (
-                                <div className="student-task-rejection-reason">
-                                  <strong>Rejection Reason:</strong>
-
-                                  <span>
-                                    {task.rejectionReason}
-                                  </span>
+                            {hasRejectionFeedback && (
+                              <div className="student-task-rejection-reason">
+                                <div className="student-rejection-heading">
+                                  <XCircle size={17} />
+                                  <strong>Teacher's Feedback</strong>
                                 </div>
-                              )}
+
+                                {task.rejectionReason && (
+                                  <div className="student-rejection-text">
+                                    <strong>Rejection Reason:</strong>
+
+                                    <p>{task.rejectionReason}</p>
+                                  </div>
+                                )}
+
+                                {/* TEACHER AUDIO FEEDBACK */}
+
+                                {task.rejectionAudio?.url && (
+                                  <div className="student-rejection-audio">
+                                    <div className="student-rejection-audio-heading">
+                                      <Mic size={17} />
+                                      <strong>
+                                        Teacher's Voice Feedback
+                                      </strong>
+                                    </div>
+
+                                    <audio
+                                      controls
+                                      preload="metadata"
+                                      src={task.rejectionAudio.url}
+                                    >
+                                      Your browser does not support audio playback.
+                                    </audio>
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                             {/* SUBMITTED WORK */}
 
@@ -637,9 +669,13 @@ const handleSubmitTask = async (taskId) => {
                                     );
 
                                     if (files.length > 10) {
-                                      setError(
-                                        "You can upload a maximum of 10 images."
-                                      );
+                                      setAlert({
+                                        type: "error",
+                                        title: "Too Many Images",
+                                        message:
+                                          "You can upload a maximum of 10 images.",
+                                      });
+
                                       event.target.value = "";
                                       return;
                                     }
@@ -650,9 +686,13 @@ const handleSubmitTask = async (taskId) => {
                                     );
 
                                     if (oversizedFile) {
-                                      setError(
-                                        "Each image must be 5 MB or smaller."
-                                      );
+                                      setAlert({
+                                        type: "error",
+                                        title: "Image Too Large",
+                                        message:
+                                          "Each image must be 5 MB or smaller.",
+                                      });
+
                                       event.target.value = "";
                                       return;
                                     }
@@ -714,14 +754,17 @@ const handleSubmitTask = async (taskId) => {
           )}
         </>
       )}
+
+      {/* ALERT MODAL */}
+
       <AlertModal
-  isOpen={Boolean(alert)}
-  onClose={() => setAlert(null)}
-  type={alert?.type || "info"}
-  title={alert?.title || ""}
-  message={alert?.message || ""}
-  buttonText="Got it"
-/>
+        isOpen={Boolean(alert)}
+        onClose={() => setAlert(null)}
+        type={alert?.type || "info"}
+        title={alert?.title || ""}
+        message={alert?.message || ""}
+        buttonText="Got it"
+      />
     </div>
   );
 };

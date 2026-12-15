@@ -31,18 +31,13 @@ const isAssignedTaskReportTeacher = async (teacherId) => {
   if (!settings || !settings.assignedTeachers?.length) {
     return false;
   }
-return settings.assignedTeachers.some(
-  (assignedTeacherId) =>
-    assignedTeacherId &&
-    teacherId &&
-    String(assignedTeacherId) === String(teacherId)
-);
+  return settings.assignedTeachers.some(
+    (assignedTeacherId) =>
+      assignedTeacherId &&
+      teacherId &&
+      String(assignedTeacherId) === String(teacherId)
+  );
 };
-
-/* =====================================================
-HELPER
-BUILD STUDENT TASK REPORT
-===================================================== */
 
 /* =====================================================
 HELPER
@@ -112,6 +107,10 @@ const buildStudentTaskReport = async (studentId) => {
           submittedAt: progress?.submittedAt || null,
           reviewedAt: progress?.reviewedAt || null,
           rejectionReason: progress?.rejectionReason || "",
+          rejectionAudio: progress?.rejectionAudio || {
+  url: "",
+  publicId: "",
+},
           submissionLink: progress?.submissionLink || "",
           submissionImages: progress?.submissionImages || [],
         };
@@ -241,15 +240,15 @@ const updateCategory = async (req, res) => {
     }
 
     if (name !== undefined) {
-  if (
-    typeof name !== "string" ||
-    !name.trim()
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Category name must be a valid string",
-    });
-  }
+      if (
+        typeof name !== "string" ||
+        !name.trim()
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Category name must be a valid string",
+        });
+      }
 
       /* Prevent duplicate category name */
 
@@ -281,16 +280,16 @@ const updateCategory = async (req, res) => {
       category.order = Number(order) || 0;
     }
 
-   if (isActive !== undefined) {
-  if (typeof isActive !== "boolean") {
-    return res.status(400).json({
-      success: false,
-      message: "isActive must be a boolean value.",
-    });
-  }
+    if (isActive !== undefined) {
+      if (typeof isActive !== "boolean") {
+        return res.status(400).json({
+          success: false,
+          message: "isActive must be a boolean value.",
+        });
+      }
 
-  category.isActive = isActive;
-}
+      category.isActive = isActive;
+    }
 
     await category.save();
 
@@ -316,7 +315,6 @@ DELETE CATEGORY
 Also deletes all tasks inside category
 and related student progress.
 ===================================================== */
-
 
 const deleteCategory = async (req, res) => {
   try {
@@ -365,7 +363,6 @@ const deleteCategory = async (req, res) => {
   }
 };
 
-
 /* =====================================================
 ADMIN
 CREATE TASK
@@ -389,23 +386,21 @@ const createTaskReportTask = async (req, res) => {
       });
     }
 
-  
-const category = await TaskCategory.findById(categoryId);
+    const category = await TaskCategory.findById(categoryId);
 
-if (!category) {
-  return res.status(404).json({
-    success: false,
-    message: "Category not found",
-  });
-}
+    if (!category) {
+      return res.status(404).json({
+        success: false,
+        message: "Category not found",
+      });
+    }
 
-if (!category.isActive) {
-  return res.status(403).json({
-    success: false,
-    message: "Cannot create tasks inside an inactive category.",
-  });
-}
-
+    if (!category.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: "Cannot create tasks inside an inactive category.",
+      });
+    }
 
     const task = await TaskReportTask.create({
       categoryId,
@@ -413,7 +408,7 @@ if (!category.isActive) {
       description: description?.trim() || "",
       order: Number(order) || 0,
     });
-        if (category.isActive && task.isActive) {
+    if (category.isActive && task.isActive) {
       await notify("REPORT_TASK_CREATED", {
         actor: req.user._id,
         entity: task,
@@ -476,12 +471,12 @@ const updateTaskReportTask = async (req, res) => {
           message: "Category not found",
         });
       }
-if (!category.isActive) {
-  return res.status(403).json({
-    success: false,
-    message: "Cannot move a task into an inactive category.",
-  });
-}
+      if (!category.isActive) {
+        return res.status(403).json({
+          success: false,
+          message: "Cannot move a task into an inactive category.",
+        });
+      }
       task.categoryId = categoryId;
     }
 
@@ -504,33 +499,33 @@ if (!category.isActive) {
       task.order = Number(order) || 0;
     }
 
-  if (isActive !== undefined) {
-  if (typeof isActive !== "boolean") {
-    return res.status(400).json({
-      success: false,
-      message: "isActive must be a boolean value.",
-    });
-  }
+    if (isActive !== undefined) {
+      if (typeof isActive !== "boolean") {
+        return res.status(400).json({
+          success: false,
+          message: "isActive must be a boolean value.",
+        });
+      }
 
-  if (isActive === true) {
-    const targetCategoryId = categoryId || task.categoryId;
+      if (isActive === true) {
+        const targetCategoryId = categoryId || task.categoryId;
 
-    const targetCategory = await TaskCategory.findById(
-      targetCategoryId
-    )
-      .select("isActive")
-      .lean();
+        const targetCategory = await TaskCategory.findById(
+          targetCategoryId
+        )
+          .select("isActive")
+          .lean();
 
-    if (!targetCategory || !targetCategory.isActive) {
-      return res.status(403).json({
-        success: false,
-        message: "Cannot activate a task inside an inactive category.",
-      });
+        if (!targetCategory || !targetCategory.isActive) {
+          return res.status(403).json({
+            success: false,
+            message: "Cannot activate a task inside an inactive category.",
+          });
+        }
+      }
+
+      task.isActive = isActive;
     }
-  }
-
-  task.isActive = isActive;
-}
 
     await task.save();
 
@@ -589,7 +584,6 @@ const deleteTaskReportTask = async (req, res) => {
     });
   }
 };
-
 
 /* =====================================================
 ADMIN
@@ -780,7 +774,6 @@ STUDENT
 SUBMIT TASK FOR APPROVAL
 ===================================================== */
 
-
 const submitTaskForApproval = async (req, res) => {
   try {
     const { taskId } = req.params;
@@ -914,6 +907,10 @@ const submitTaskForApproval = async (req, res) => {
     progress.reviewedAt = null;
     progress.reviewedBy = null;
     progress.rejectionReason = "";
+    progress.rejectionAudio = {
+  url: "",
+  publicId: "",
+};
     progress.submissionLink = normalizedLink;
     progress.submissionImages = uploadedImages;
 
@@ -955,70 +952,73 @@ const getTeacherStudentsTaskReports = async (req, res) => {
        CHECK TASK REPORT TEACHER ACCESS
     =============================================== */
 
-    const hasAccess = await isAssignedTaskReportTeacher(req.user._id);
+    if (req.user.role === "TEACHER") {
+  const hasAccess = await isAssignedTaskReportTeacher(req.user._id);
 
-    if (!hasAccess) {
-      return res.status(403).json({
-        success: false,
-        message: "You are not assigned to review Task Reports",
-      });
-    }
+  if (!hasAccess) {
+    return res.status(403).json({
+      success: false,
+      message: "You are not assigned to review Task Reports",
+    });
+  }
+}
+
 
     /* ===============================================
        OPTIONAL FILTERS
     =============================================== */
-/* ===============================================
-   ACTIVE BATCH FILTER
-   batchTiming + batchId are combined.
-   Neither filter can override ACTIVE status.
-=============================================== */
+    /* ===============================================
+       ACTIVE BATCH FILTER
+       batchTiming + batchId are combined.
+       Neither filter can override ACTIVE status.
+    =============================================== */
 
-const { batchTiming, batchId, search } = req.query;
+    const { batchTiming, batchId, search } = req.query;
 
-const studentQuery = {
-  role: "STUDENT",
-  isActive: true,
-};
+    const studentQuery = {
+      role: "STUDENT",
+      isActive: true,
+    };
 
-const activeBatchQuery = {
-  status: "ACTIVE",
-};
+    const activeBatchQuery = {
+      status: "ACTIVE",
+    };
 
-if (batchTiming?.trim()) {
-  activeBatchQuery.batchTiming = batchTiming.trim();
-}
+    if (batchTiming?.trim()) {
+      activeBatchQuery.batchTiming = batchTiming.trim();
+    }
 
-if (batchId?.trim()) {
-  if (!mongoose.isValidObjectId(batchId.trim())) {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid batch ID",
-    });
-  }
+    if (batchId?.trim()) {
+      if (!mongoose.isValidObjectId(batchId.trim())) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid batch ID",
+        });
+      }
 
-  activeBatchQuery._id = batchId.trim();
-}
+      activeBatchQuery._id = batchId.trim();
+    }
 
-if (batchTiming?.trim() || batchId?.trim()) {
-  const matchingBatches = await Batch.find(activeBatchQuery)
-    .select("_id")
-    .lean();
+    if (batchTiming?.trim() || batchId?.trim()) {
+      const matchingBatches = await Batch.find(activeBatchQuery)
+        .select("_id")
+        .lean();
 
-  studentQuery.batchId = {
-    $in: matchingBatches.map((batch) => batch._id),
-  };
-} else {
-  // Without filters, only students belonging to ACTIVE batches.
-  const activeBatches = await Batch.find({
-    status: "ACTIVE",
-  })
-    .select("_id")
-    .lean();
+      studentQuery.batchId = {
+        $in: matchingBatches.map((batch) => batch._id),
+      };
+    } else {
+      // Without filters, only students belonging to ACTIVE batches.
+      const activeBatches = await Batch.find({
+        status: "ACTIVE",
+      })
+        .select("_id")
+        .lean();
 
-  studentQuery.batchId = {
-    $in: activeBatches.map((batch) => batch._id),
-  };
-}
+      studentQuery.batchId = {
+        $in: activeBatches.map((batch) => batch._id),
+      };
+    }
 
     /* Search Student */
 
@@ -1040,21 +1040,19 @@ if (batchTiming?.trim() || batchId?.trim()) {
        GET STUDENTS
     =============================================== */
 
-
-
-      const students = await User.find(studentQuery)
-  .select("name email avatar batchId batchTiming joiningDate")
-  .sort({
-    name: 1,
-  })
-  .lean();
+    const students = await User.find(studentQuery)
+      .select("name email avatar batchId batchTiming joiningDate")
+      .sort({
+        name: 1,
+      })
+      .lean();
 
     /* ===============================================
        TOTAL ACTIVE TASK REPORT TASKS
     =============================================== */
 
     const visibleTaskIds = await getVisibleTaskReportTaskIds();
-const totalTasks = visibleTaskIds.length;
+    const totalTasks = visibleTaskIds.length;
 
     const studentIds = students.map((student) => student._id);
 
@@ -1063,13 +1061,13 @@ const totalTasks = visibleTaskIds.length;
     =============================================== */
 
     const progressRecords = await StudentTaskProgress.find({
-  studentId: {
-    $in: studentIds,
-  },
-  taskId: {
-    $in: visibleTaskIds,
-  },
-}).lean();
+      studentId: {
+        $in: studentIds,
+      },
+      taskId: {
+        $in: visibleTaskIds,
+      },
+    }).lean();
 
     /* ===============================================
        BUILD STUDENT SUMMARY
@@ -1077,12 +1075,12 @@ const totalTasks = visibleTaskIds.length;
 
     const formattedStudents = students.map((student) => {
       const studentProgress = progressRecords.filter(
-  (progress) =>
-    progress.studentId &&
-    student?._id &&
-    progress.studentId.toString() ===
-      student._id.toString()
-);
+        (progress) =>
+          progress.studentId &&
+          student?._id &&
+          progress.studentId.toString() ===
+            student._id.toString()
+      );
 
       const completed = studentProgress.filter(
         (progress) => progress.status === "COMPLETED"
@@ -1142,10 +1140,10 @@ const totalTasks = visibleTaskIds.length;
     });
   } catch (error) {
     console.error(
-  "Get Teacher Student Reports Error:",
-  error.message,
-  error.stack
-);
+      "Get Teacher Student Reports Error:",
+      error.message,
+      error.stack
+    );
 
     return res.status(500).json({
       success: false,
@@ -1153,6 +1151,9 @@ const totalTasks = visibleTaskIds.length;
     });
   }
 };
+// ADMIN uses the same student report summary controller.
+// Admin access is already supported inside the function.
+const getAllStudentsTaskReports = getTeacherStudentsTaskReports;
 
 /* =====================================================
 TEACHER / ADMIN
@@ -1244,11 +1245,11 @@ Only teachers assigned by Admin in Task Report Settings
 can approve or reject student Task Report tasks.
 ===================================================== */
 
-
 const reviewStudentTask = async (req, res) => {
   try {
     const { progressId } = req.params;
     const { status, rejectionReason } = req.body;
+    const audioFile = req.file;
 
     if (!mongoose.isValidObjectId(progressId)) {
       return res.status(400).json({
@@ -1271,11 +1272,12 @@ const reviewStudentTask = async (req, res) => {
 
     if (
       status === "REJECTED" &&
-      !normalizedRejectionReason
+      !normalizedRejectionReason &&
+      !audioFile
     ) {
       return res.status(400).json({
         success: false,
-        message: "Rejection reason is required",
+        message: "Please provide text or audio feedback",
       });
     }
 
@@ -1325,9 +1327,7 @@ const reviewStudentTask = async (req, res) => {
     }
 
     if (req.user.role === "TEACHER") {
-      const hasAccess = await isAssignedTaskReportTeacher(
-        req.user._id
-      );
+      const hasAccess = await isAssignedTaskReportTeacher(req.user._id);
 
       if (!hasAccess) {
         return res.status(403).json({
@@ -1337,21 +1337,39 @@ const reviewStudentTask = async (req, res) => {
       }
     }
 
+    const task = await TaskReportTask.findById(progress.taskId);
+
     progress.status = status;
     progress.reviewedAt = new Date();
     progress.reviewedBy = req.user._id;
     progress.rejectionReason =
-      status === "REJECTED"
-        ? normalizedRejectionReason
-        : "";
+      status === "REJECTED" ? normalizedRejectionReason : "";
+
+    if (audioFile) {
+      const uploadedAudio = await uploadToCloudinary(audioFile.buffer, {
+        folder: "skillselephant/task-reports/audio",
+        resource_type: "video",
+      });
+
+      progress.rejectionAudio = {
+  url: uploadedAudio.secure_url,
+  publicId: uploadedAudio.public_id,
+};
+    }
 
     await progress.save();
 
-    await notify("REPORT_REVIEWED", {
-      actor: req.user._id,
-      entity: progress,
-      eventId: progress.reviewedAt.toISOString(),
-    });
+    if (task) {
+      await notify(
+        status === "COMPLETED" ? "REPORT_APPROVED" : "REPORT_REJECTED",
+        {
+          actor: req.user._id,
+          entity: task,
+          studentId: progress.studentId,
+          eventId: `${progress._id}:${progress.reviewedAt.toISOString()}`,
+        }
+      );
+    }
 
     return res.status(200).json({
       success: true,
@@ -1371,119 +1389,20 @@ const reviewStudentTask = async (req, res) => {
   }
 };
 
-
-/* =====================================================
-ADMIN
-GET ALL STUDENT TASK REPORT SUMMARY
-===================================================== */
-
-const getAllStudentsTaskReports = async (req, res) => {
-  try {
-    const students = await User.find({
-      role: "STUDENT",
-      isActive: true,
-    })
-      .select(
-  "name email avatar batchId batchTiming teacherId"
-)
-.populate("teacherId", "name email")
-.populate(
-  "batchId",
-  "name code batchTiming startTime endTime"
-)
-      .sort({
-        name: 1,
-      })
-      .lean();
-
-   const visibleTaskIds = await getVisibleTaskReportTaskIds();
-const totalTasks = visibleTaskIds.length;
-
-    const studentIds = students.map((student) => student._id);
-
-   const progressRecords = await StudentTaskProgress.find({
-  studentId: {
-    $in: studentIds,
-  },
-  taskId: {
-    $in: visibleTaskIds,
-  },
-}).lean();
-
-    const formattedStudents = students.map((student) => {
-      const progress = progressRecords.filter(
-        (item) => item.studentId.toString() === student._id.toString()
-      );
-
-      const completed = progress.filter(
-        (item) => item.status === "COMPLETED"
-      ).length;
-
-      const pending = progress.filter(
-        (item) => item.status === "PENDING"
-      ).length;
-
-      const rejected = progress.filter(
-        (item) => item.status === "REJECTED"
-      ).length;
-
-      const score =
-        totalTasks > 0 ? Math.round((completed / totalTasks) * 100) : 0;
-
-      return {
-        ...student,
-        stats: {
-          totalTasks,
-          completed,
-          pending,
-          rejected,
-          score,
-        },
-      };
-    });
-
-    return res.status(200).json({
-      success: true,
-      count: formattedStudents.length,
-      students: formattedStudents,
-    });
-  } catch (error) {
-    console.error("Get All Student Task Reports Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Unable to fetch student task reports",
-    });
-  }
-};
-
 module.exports = {
-  /* ADMIN CATEGORY */
   createCategory,
   updateCategory,
   deleteCategory,
-
-  /* ADMIN TASK */
   createTaskReportTask,
   updateTaskReportTask,
   deleteTaskReportTask,
-
-  /* MASTER */
   getTaskReportMaster,
-
-  /* STUDENT */
-  getMyTaskReport,
-  submitTaskForApproval,
-
-  /* TEACHER */
-  getTeacherStudentsTaskReports,
-  getStudentTaskReport,
-  reviewStudentTask,
-
-  /* ADMIN REPORT */
-  getAllStudentsTaskReports,
-
-  /* ADMIN TASK REPORT SETTINGS */
   getTaskReportSettings,
   updateTaskReportSettings,
+  getMyTaskReport,
+  submitTaskForApproval,
+  getTeacherStudentsTaskReports,
+  getAllStudentsTaskReports,
+  getStudentTaskReport,
+  reviewStudentTask,
 };

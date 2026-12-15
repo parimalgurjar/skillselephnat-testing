@@ -974,3 +974,32 @@
     width: 100%;
   }
 }
+/* ================= STUDENT ORIGINAL QUESTION ================= */
+
+.teacher-doubt-description {
+  margin-top: 20px;
+  padding: 16px 18px;
+
+  background: #f8faff;
+  border: 1px solid #e5e9f1;
+  border-radius: 12px;
+}
+
+.teacher-doubt-description h3 {
+  margin: 0 0 8px;
+
+  color: #011451;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.teacher-doubt-description p {
+  margin: 0;
+
+  color: #4b5563;
+  font-size: 15px;
+  line-height: 1.7;
+
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

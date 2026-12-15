@@ -47,7 +47,16 @@ const studentTaskProgressSchema =
         default: "",
         trim: true,
       },
-
+rejectionAudio: {
+  url: {
+    type: String,
+    default: "",
+  },
+  publicId: {
+    type: String,
+    default: "",
+  },
+},
       submissionLink: {
         type: String,
         default: "",

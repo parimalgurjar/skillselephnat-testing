@@ -1,7 +1,9 @@
 const express = require("express");
 
 const taskReportUpload = require("../middleware/taskReportUpload");
-
+const taskRejectionAudioUpload = require(
+  "../middleware/taskRejectionAudioUpload"
+);
 const {
   createCategory,
   updateCategory,
@@ -191,6 +193,7 @@ router.put(
   "/progress/:progressId/review",
   protect,
   authorize("ADMIN", "TEACHER"),
+  taskRejectionAudioUpload.single("rejectionAudio"),
   reviewStudentTask
 );
 

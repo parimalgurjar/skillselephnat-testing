@@ -1482,3 +1482,108 @@
   box-shadow: 0 5px 16px rgba(220, 38, 38, 0.10);
   background: #fffafa;
 }
+/* ================= AUDIO REJECTION FEEDBACK ================= */
+
+.audio-or-text-label {
+  margin: 10px 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.rejection-audio-controls {
+  margin-top: 12px;
+}
+
+.record-audio-btn,
+.stop-audio-btn,
+.remove-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.record-audio-btn {
+  background: #f1f5ff;
+  color: #011451;
+  border: 1px solid #cbd5e1;
+}
+
+.record-audio-btn:hover {
+  background: #e2eaff;
+}
+
+.stop-audio-btn {
+  background: #dc2626;
+  color: #fff;
+  border: none;
+}
+
+.stop-audio-btn:hover {
+  background: #b91c1c;
+}
+
+.recorded-audio-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.recorded-audio-preview audio {
+  width: 100%;
+}
+
+.remove-audio-btn {
+  align-self: flex-start;
+  background: #fff1f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.remove-audio-btn:hover {
+  background: #ffe4e6;
+}
+
+.recording-hint {
+  margin-top: 10px;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.reject-modal-error {
+  margin-top: 12px;
+}
+
+.student-rejection-audio {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.student-rejection-audio audio {
+  width: 100%;
+  max-width: 400px;
+}
+
+.record-audio-btn:disabled,
+.remove-audio-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

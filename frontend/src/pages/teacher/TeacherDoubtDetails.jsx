@@ -485,6 +485,12 @@ const isAtBottomRef = useRef(true);
             </span>
 
             <h1>{doubt.title}</h1>
+            {doubt.description && (
+  <div className="teacher-doubt-description">
+    <h3>Student's Question</h3>
+    <p>{doubt.description}</p>
+  </div>
+)}
           </div>
 
           <span

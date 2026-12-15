@@ -1,5 +1,4 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardCheck,
   CheckCircle2,
@@ -12,6 +11,9 @@ import {
   AlertTriangle,
   Link2,
   ExternalLink,
+  Mic,
+  Square,
+  Trash2,
 } from "lucide-react";
 import CustomDropdown from "../../components/common/CustomDropdown";
 import { getBatchLabel as getCommonBatchLabel } from "../../utils/batchUtils";
@@ -40,6 +42,15 @@ const TeacherTaskReport = () => {
   const [rejectingProgress, setRejectingProgress] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [reviewError, setReviewError] = useState("");
+
+  // Audio feedback
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [audioUrl, setAudioUrl] = useState("");
+  const [isRecording, setIsRecording] = useState(false);
+
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const streamRef = useRef(null);
 
   /* BATCH HELPERS */
 
@@ -150,14 +161,42 @@ const TeacherTaskReport = () => {
     }
   };
 
+  /* AUDIO HELPERS */
+
+  const clearRejectionAudio = () => {
+    setAudioUrl((previousUrl) => {
+      if (previousUrl) {
+        URL.revokeObjectURL(previousUrl);
+      }
+      return "";
+    });
+
+    setAudioBlob(null);
+  };
+
+  const stopActiveAudioStream = () => {
+    const recorder = mediaRecorderRef.current;
+
+    if (recorder && recorder.state !== "inactive") {
+      recorder.onstop = null;
+      recorder.stop();
+    }
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+  };
+
   /* BACK TO STUDENTS */
 
   const handleBackToStudents = () => {
+    handleCancelReject();
     setSelectedStudent(null);
     setStudentReport(null);
-    setRejectingProgress(null);
-    setRejectionReason("");
-    setReviewError("");
     setActiveDetailFilter("ALL");
   };
 
@@ -200,23 +239,155 @@ const TeacherTaskReport = () => {
   /* REJECT TASK */
 
   const handleOpenReject = (progressId) => {
+    clearRejectionAudio();
+    audioChunksRef.current = [];
+
     setRejectingProgress(progressId);
     setRejectionReason("");
     setReviewError("");
   };
 
+  /* START AUDIO RECORDING */
+
+  const startAudioRecording = async () => {
+    try {
+      setReviewError("");
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          "Audio recording is not supported in this browser. Please use an updated browser."
+        );
+      }
+
+      if (typeof MediaRecorder === "undefined") {
+        throw new Error(
+          "Audio recording is not supported in this browser."
+        );
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+      });
+
+      streamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const supportedMimeTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+      ];
+
+      const mimeType = supportedMimeTypes.find((type) =>
+        MediaRecorder.isTypeSupported(type)
+      );
+
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onerror = (event) => {
+        console.error("Audio Recording Error:", event.error);
+        setReviewError("Audio recording failed. Please try again.");
+        stopActiveAudioStream();
+      };
+
+      recorder.onstop = () => {
+        const recordedType =
+          recorder.mimeType ||
+          audioChunksRef.current[0]?.type ||
+          "audio/webm";
+
+        const blob = new Blob(audioChunksRef.current, {
+          type: recordedType,
+        });
+
+        if (blob.size > 0) {
+          clearRejectionAudio();
+          setAudioBlob(blob);
+          setAudioUrl(URL.createObjectURL(blob));
+        } else {
+          setReviewError("No audio was recorded. Please try again.");
+        }
+
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        mediaRecorderRef.current = null;
+        setIsRecording(false);
+      };
+
+      recorder.start();
+      setIsRecording(true);
+    } catch (error) {
+      console.error("Start Audio Recording Error:", error);
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+
+      setIsRecording(false);
+
+      setReviewError(
+        error.message ||
+          "Unable to access microphone. Please allow microphone permission."
+      );
+    }
+  };
+
+  /* STOP AUDIO RECORDING */
+
+  const stopAudioRecording = () => {
+    const recorder = mediaRecorderRef.current;
+
+    if (recorder && recorder.state === "recording") {
+      recorder.stop();
+    }
+  };
+
+  /* REMOVE RECORDED AUDIO */
+
+  const removeRecordedAudio = () => {
+    clearRejectionAudio();
+    audioChunksRef.current = [];
+  };
+
+  /* CANCEL REJECTION */
+
   const handleCancelReject = () => {
     if (reviewingId) return;
 
+    stopActiveAudioStream();
+    clearRejectionAudio();
+    audioChunksRef.current = [];
+
     setRejectingProgress(null);
     setRejectionReason("");
+    setReviewError("");
   };
+
+  /* SUBMIT REJECTION */
 
   const handleRejectTask = async () => {
     if (!rejectingProgress) return;
 
-    if (!rejectionReason.trim()) {
-      setReviewError("Please provide a rejection reason");
+    if (!rejectionReason.trim() && !audioBlob) {
+      setReviewError(
+        "Please enter a rejection message or record an audio message."
+      );
+      return;
+    }
+
+    if (isRecording) {
+      setReviewError("Please stop recording before submitting.");
       return;
     }
 
@@ -224,12 +395,26 @@ const TeacherTaskReport = () => {
       setReviewingId(rejectingProgress);
       setReviewError("");
 
+      const formData = new FormData();
+
+      formData.append("status", "REJECTED");
+      formData.append("rejectionReason", rejectionReason.trim());
+
+      if (audioBlob) {
+        const extension = audioBlob.type.includes("mp4")
+          ? "mp4"
+          : "webm";
+
+        formData.append(
+          "rejectionAudio",
+          audioBlob,
+          `rejection-feedback-${Date.now()}.${extension}`
+        );
+      }
+
       const response = await api.put(
         `/task-report/progress/${rejectingProgress}/review`,
-        {
-          status: "REJECTED",
-          rejectionReason: rejectionReason.trim(),
-        }
+        formData
       );
 
       if (!response.data?.success) {
@@ -237,6 +422,10 @@ const TeacherTaskReport = () => {
           response.data?.message || "Unable to reject task"
         );
       }
+
+      stopActiveAudioStream();
+      clearRejectionAudio();
+      audioChunksRef.current = [];
 
       setRejectingProgress(null);
       setRejectionReason("");
@@ -258,6 +447,23 @@ const TeacherTaskReport = () => {
       setReviewingId(null);
     }
   };
+
+  /* CLEANUP RECORDING WHEN COMPONENT UNMOUNTS */
+
+  useEffect(() => {
+    return () => {
+      const recorder = mediaRecorderRef.current;
+
+      if (recorder && recorder.state !== "inactive") {
+        recorder.onstop = null;
+        recorder.stop();
+      }
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
 
   /* STATUS CONFIG */
 
@@ -620,10 +826,26 @@ const TeacherTaskReport = () => {
                               </div>
                             )}
 
-                            {task.rejectionReason && (
+                            {(task.rejectionReason ||
+                              task.rejectionAudio?.url) && (
                               <div className="task-rejection-reason">
-                                <strong>Rejection Reason:</strong>
-                                {task.rejectionReason}
+                                {task.rejectionReason && (
+                                  <>
+                                    <strong>Rejection Reason:</strong>
+                                    <p>{task.rejectionReason}</p>
+                                  </>
+                                )}
+
+                                {task.rejectionAudio?.url && (
+                                  <div className="student-rejection-audio">
+                                    <strong>Teacher's Voice Feedback:</strong>
+                                    <audio
+                                      controls
+                                      preload="metadata"
+                                      src={task.rejectionAudio.url}
+                                    />
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -712,6 +934,63 @@ const TeacherTaskReport = () => {
                     setRejectionReason(event.target.value)
                   }
                 />
+
+                <p className="audio-or-text-label">
+                  You can send text, audio, or both.
+                </p>
+
+                <div className="rejection-audio-controls">
+                  {!audioBlob && !isRecording && (
+                    <button
+                      type="button"
+                      className="record-audio-btn"
+                      onClick={startAudioRecording}
+                      disabled={reviewingId !== null}
+                    >
+                      <Mic size={17} />
+                      Record Audio Message
+                    </button>
+                  )}
+
+                  {isRecording && (
+                    <button
+                      type="button"
+                      className="stop-audio-btn"
+                      onClick={stopAudioRecording}
+                    >
+                      <Square size={15} />
+                      Stop Recording
+                    </button>
+                  )}
+
+                  {audioUrl && (
+                    <div className="recorded-audio-preview">
+                      <audio controls preload="metadata" src={audioUrl} />
+
+                      <button
+                        type="button"
+                        className="remove-audio-btn"
+                        onClick={removeRecordedAudio}
+                        disabled={reviewingId !== null}
+                      >
+                        <Trash2 size={16} />
+                        Remove Audio
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {isRecording && (
+                  <p className="recording-hint">
+                    Recording in progress. Stop recording before confirming rejection.
+                  </p>
+                )}
+
+                {reviewError && (
+                  <div className="teacher-report-error reject-modal-error">
+                    {reviewError}
+                  </div>
+                )}
               </div>
 
               <div className="teacher-reject-modal-actions">
@@ -728,7 +1007,7 @@ const TeacherTaskReport = () => {
                   type="button"
                   className="confirm-reject-btn"
                   onClick={handleRejectTask}
-                  disabled={reviewingId !== null}
+                  disabled={reviewingId !== null || isRecording}
                 >
                   {reviewingId ? (
                     <>
@@ -988,7 +1267,7 @@ const TeacherTaskReport = () => {
                     </strong>
                   </div>
                 </div>
-               
+
                 <button
                   className="view-student-report-btn"
                   type="button"
