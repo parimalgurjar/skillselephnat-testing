@@ -936,3 +936,164 @@
   font-size: 12px;
   color: #7f1d1d;
 }
+
+/* =========================================
+   MOBILE ATTENDANCE FIX
+   Remove horizontal scrolling
+========================================= */
+
+@media (max-width: 650px) {
+
+  .teacher-attendance-page .attendance-table-wrapper {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-y: visible;
+  }
+
+  .teacher-attendance-page .attendance-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  /* Hide desktop table headings */
+  .teacher-attendance-page .attendance-table thead {
+    display: none;
+  }
+
+  /* Student list */
+  .teacher-attendance-page .attendance-table tbody {
+    display: grid;
+    width: 100%;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  /* Each student becomes a card */
+  .teacher-attendance-page .attendance-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #e8edf5;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  }
+
+  .teacher-attendance-page .attendance-table tbody tr:hover {
+    background: #fff;
+  }
+
+  .teacher-attendance-page .attendance-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 11px 13px;
+    border-bottom: 1px solid #f0f2f6;
+    overflow-wrap: anywhere;
+  }
+
+  .teacher-attendance-page .attendance-table td:first-child {
+    padding-top: 14px;
+    padding-bottom: 9px;
+  }
+
+  .teacher-attendance-page .attendance-table td:nth-child(2) {
+    padding-top: 7px;
+    padding-bottom: 11px;
+  }
+
+  .teacher-attendance-page .attendance-table td:last-child {
+    padding-top: 11px;
+    padding-bottom: 13px;
+    border-bottom: 0;
+  }
+
+  /* Student name and avatar */
+  .teacher-attendance-page .attendance-student-info {
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .teacher-attendance-page .attendance-student-info strong {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .teacher-attendance-page .attendance-student-info small {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  /* Contact details */
+  .teacher-attendance-page .attendance-contact {
+    min-width: 0;
+    padding-left: 50px;
+    gap: 2px;
+  }
+
+  .teacher-attendance-page .attendance-contact span {
+    font-size: 11px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .teacher-attendance-page .attendance-contact small {
+    font-size: 11px;
+  }
+
+  /* Present / Absent / Leave buttons */
+  .teacher-attendance-page .attendance-status-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 7px;
+  }
+
+  .teacher-attendance-page .attendance-status-buttons button {
+    width: 100%;
+    min-width: 0;
+    min-height: 39px;
+    padding: 7px 4px;
+    gap: 4px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .teacher-attendance-page .attendance-status-buttons button svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+  }
+}
+
+/* Extra small mobile screens */
+@media (max-width: 360px) {
+
+  .teacher-attendance-page .attendance-table tbody {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .teacher-attendance-page .attendance-table td {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .teacher-attendance-page .attendance-status-buttons {
+    gap: 5px;
+  }
+
+  .teacher-attendance-page .attendance-status-buttons button {
+    font-size: 9px;
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+}

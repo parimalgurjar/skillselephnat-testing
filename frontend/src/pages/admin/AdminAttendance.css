@@ -1329,3 +1329,173 @@
 #attendance-table-section {
   scroll-margin-top: 100px;
 }
+
+/* ==========================================
+   ADMIN ATTENDANCE - MOBILE RESPONSIVE FIX
+========================================== */
+
+@media (max-width: 600px) {
+
+  .admin-attendance-page {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .admin-attendance-page .attendance-table-card {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  /* Remove horizontal table scrolling */
+  .admin-attendance-page .attendance-table-wrapper {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden !important;
+  }
+
+  .admin-attendance-page .attendance-table {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  /* Hide desktop table headings */
+  .admin-attendance-page .attendance-table thead {
+    display: none;
+  }
+
+  .admin-attendance-page .attendance-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  /* Each student as individual card */
+  .admin-attendance-page .attendance-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 10px;
+    padding: 5px 0;
+    background: #fff;
+    border: 1px solid #e8edf5;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(1, 20, 81, 0.04);
+  }
+
+  .admin-attendance-page .attendance-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+    padding: 10px 13px;
+    border-bottom: 1px solid #f1f3f7;
+    font-size: 12px;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-attendance-page .attendance-table tbody td:last-child {
+    border-bottom: none;
+  }
+
+  /* Mobile column labels */
+  .admin-attendance-page .attendance-table tbody td:nth-child(1)::before {
+    content: "";
+    display: none;
+  }
+
+  .admin-attendance-page .attendance-table tbody td:nth-child(2)::before {
+    content: "Student ID";
+  }
+
+  .admin-attendance-page .attendance-table tbody td:nth-child(3)::before {
+    content: "Batch";
+  }
+
+  .admin-attendance-page .attendance-table tbody td:nth-child(4)::before {
+    content: "Date";
+  }
+
+  .admin-attendance-page .attendance-table tbody td:nth-child(5)::before {
+    content: "Status";
+  }
+
+  .admin-attendance-page .attendance-table tbody td:nth-child(6)::before {
+    content: "Action";
+  }
+
+  .admin-attendance-page .attendance-table tbody td:not(:first-child)::before {
+    flex-shrink: 0;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  /* Student name */
+  .admin-attendance-page .attendance-student-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-attendance-page .attendance-student-cell span {
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  /* Status */
+  .admin-attendance-page .attendance-status-badge {
+    white-space: nowrap;
+  }
+
+  /* Action dropdown */
+  .admin-attendance-page .attendance-status-action {
+    width: 145px;
+    max-width: 55%;
+    flex-shrink: 0;
+  }
+
+  .admin-attendance-page .attendance-record-dropdown {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  /* Student attendance modal */
+  .admin-attendance-page .attendance-bulk-student {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .admin-attendance-page .attendance-bulk-student .attendance-student-cell {
+    flex: 1 1 150px;
+  }
+
+  .admin-attendance-page .attendance-bulk-dropdown {
+    width: 100%;
+    max-width: 100%;
+  }
+
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+
+  .admin-attendance-page .attendance-table tbody td {
+    padding: 9px 10px;
+  }
+
+  .admin-attendance-page .attendance-status-action {
+    width: 125px;
+  }
+
+}
