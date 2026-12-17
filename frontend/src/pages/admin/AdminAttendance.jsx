@@ -913,10 +913,13 @@ const AdminAttendance = () => {
         endDate: exportEndDate,
       });
 
-      const records = getResponseArray(response, [
-        "records",
-        "data",
-      ]);
+     
+const records = Array.isArray(response?.records)
+  ? response.records
+  : Array.isArray(response?.data?.records)
+  ? response.data.records
+  : [];
+
 
       if (!records.length) {
         showAlert(
@@ -935,20 +938,24 @@ const AdminAttendance = () => {
         "Status",
       ];
 
-      const rows = records.map((record) => {
-        const student = getStudentFromRecord(record);
-        const batch = getBatchFromRecord(record);
+      
+const rows = records.map((record) => {
+  const student = getStudentFromRecord(record);
+  const batch = getBatchFromRecord(record);
 
-        return [
-          student.name || record.studentName || "",
-          student.studentId || record.studentCode || "",
-          getBatchLabel(batch),
-          record.date
-            ? formatDate(String(record.date).slice(0, 10))
-            : "",
-          record.status || "",
-        ];
-      });
+  return [
+    student.name || record.studentName || "",
+    student.studentId || record.studentCode || "",
+    record.batchName ||
+      record.batchTiming ||
+      getBatchLabel(batch),
+    record.date
+      ? formatDate(String(record.date).slice(0, 10))
+      : "",
+    record.status || "",
+  ];
+});
+
 
       const csv = [headers, ...rows]
         .map((row) =>
