@@ -16,7 +16,7 @@ import ProfileAvatar from "../../components/common/ProfileAvatar";
 import api from "../../services/api";
 import "./TeacherAttendance.css";
 import { getBatchLabel as getCommonBatchLabel } from "../../utils/batchUtils";
-
+import AlertModal from "../../components/common/AlertModal";
 const DEFAULT_ATTENDANCE_META = {
   isMarked: false,
   markedBy: null,
@@ -105,6 +105,10 @@ const [dayType, setDayType] = useState("CLASS");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [attendanceAlert, setAttendanceAlert] = useState({
+  isOpen: false,
+  message: "",
+});
   const [autoSaveStatus, setAutoSaveStatus] = useState("idle");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
@@ -394,14 +398,28 @@ setAutoSaveStatus("idle");
       }
       return;
     }
-    const hasUnmarkedStudents = students.some(
+const unmarkedStudents = students.filter(
   (student) =>
     !["Present", "Absent", "Leave"].includes(student.status)
 );
 
-if (hasUnmarkedStudents) {
+if (unmarkedStudents.length > 0) {
   if (!silent) {
-    setError("Please mark attendance for all students before saving.");
+    const names = unmarkedStudents
+      .slice(0, 5)
+      .map((student) => student.name)
+      .join(", ");
+
+    const remaining = unmarkedStudents.length - 5;
+
+    setAttendanceAlert({
+      isOpen: true,
+      message:
+        `Attendance is pending for ${unmarkedStudents.length} student(s).\n\n` +
+        `Please mark attendance for: ${names}` +
+        (remaining > 0 ? ` and ${remaining} more student(s).` : "") +
+        "\n\nPlease mark attendance for all students before saving.",
+    });
   }
   return;
 }
@@ -1171,6 +1189,19 @@ if (!attendanceMeta.canEdit) {
           </button>
         </div>
       </div>
+      <AlertModal
+  isOpen={attendanceAlert.isOpen}
+  onClose={() =>
+    setAttendanceAlert({
+      isOpen: false,
+      message: "",
+    })
+  }
+  type="warning"
+  title="Attendance Incomplete!"
+  message={attendanceAlert.message}
+  buttonText="Got it"
+/>
     </div>
   );
 };
